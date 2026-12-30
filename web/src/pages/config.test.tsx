@@ -1,11 +1,11 @@
-import { describe, expect, test, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, expect, test, beforeEach, vi } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectsProvider } from '../hooks/use-projects'
 import { ConfigProvider, useConfig } from '../hooks/use-config'
 import { ConfigPage } from '../pages/config'
 import { projectA, projectB, configOf } from '../test/fixtures'
-import { installFetchMock, bodyOf, flush } from '../test/api-mock'
+import { installFetchMock, bodyOf, flush, flushAll, deferred } from '../test/api-mock'
 
 const TEXT = '{"mode":"off"}\n'
 
@@ -61,7 +61,7 @@ describe('ConfigPage 保存一致性', () => {
       if (path === `projects/${projectA.id}/config`) return configOf(TEXT)
       if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
       if (path === `projects/${projectA.id}/diff`) return { patch: '- old\n+ new' }
-      if (path.endsWith('/save')) {
+      if (path.endsWith('/config') && init?.method === 'POST') {
         saved.push({ path, text: String(bodyOf(init).text) })
         return {}
       }
@@ -85,8 +85,12 @@ describe('ConfigPage 保存一致性', () => {
     await userEvent.click(screen.getByRole('button', { name: '确认保存' }))
     await flush()
 
-    // 修复前：confirm 用实时 active/config —— 把项目A预览的差异写进了项目B
+    // 修复前：confirm 用实时 active/config —— 把项目A预览的差异写进了项目B。
+    // 断言实际写入请求数为零（fetch 层），而不仅是 mock 数组为空。
+    const postConfigCalls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url, init]) => String(url).includes('/config') && (init as RequestInit)?.method === 'POST')
     expect(saved).toEqual([])
+    expect(postConfigCalls).toHaveLength(0)
   })
 
   test('预览期间配置被重新加载（revision 变化）后，确认保存被拒绝', async () => {
@@ -126,7 +130,46 @@ describe('ConfigPage 保存一致性', () => {
     await userEvent.click(screen.getByRole('button', { name: '确认保存' }))
     await flush()
 
-    // 保存必须基于预览时的 revision；过期确认不得写入
+    // 保存必须基于预览时的 revision；过期确认不得写入（实际 POST 请求数为零）
     expect(saved).toEqual([])
+    const postConfigCalls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url, init]) => String(url).includes('/config') && (init as RequestInit)?.method === 'POST')
+    expect(postConfigCalls).toHaveLength(0)
+  })
+
+  test('保存响应延迟期间切换项目，新项目的未保存草稿不得被保存后的 reload 清空', async () => {
+    const pendingSave = deferred<Record<string, never>>()
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) {
+        if (init?.method === 'POST') return pendingSave.promise
+        return configOf(TEXT)
+      }
+      if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
+      if (path === `projects/${projectA.id}/diff`) return { patch: '- old\n+ new' }
+      throw new Error('unknown path ' + path)
+    })
+    function Switcher() {
+      const { projects, selectProject } = useConfig()
+      return <button onClick={() => selectProject(projects[1].id)}>switch</button>
+    }
+    render(<Providers><ConfigPage /><Switcher /></Providers>)
+    const textareaA = await screen.findByRole('textbox', { name: '配置文件内容' })
+    await userEvent.type(textareaA, 'draft-A')
+
+    await userEvent.click(screen.getByRole('button', { name: '预览并保存' }))
+    await userEvent.click(await screen.findByRole('button', { name: '确认保存' }))
+
+    // 保存响应未到：用户关闭对话框（保存请求仍在途），切换到项目B并产生未保存草稿
+    await userEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByText('switch'))
+    const textareaB = await screen.findByRole('textbox', { name: '配置文件内容' })
+    await userEvent.type(textareaB, 'draft-B')
+    const draftB = '{"mode":"off","name":"B"}\ndraft-B'
+
+    // 项目A的保存响应此刻才到达；随后的 reload 不得清空B的草稿
+    await act(async () => { pendingSave.resolve({}) })
+    await flushAll()
+    expect(screen.getByRole('textbox', { name: '配置文件内容' })).toHaveValue(draftB)
   })
 })

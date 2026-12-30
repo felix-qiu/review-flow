@@ -17,7 +17,8 @@ type ConfigContextValue = {
   setDraft: (text: string) => void
   dirty: boolean
   loading: boolean
-  reload: () => Promise<void>
+  /** 事务化 reload：可绑定发起时的项目 id；等待期间切换项目/重载则跳过。 */
+  reload: (id?: string) => Promise<void>
   edit: (changes: { field: string; value: unknown }[]) => Promise<void>
   refreshProjects: () => Promise<void>
   /** 配置加载世代：每次 loadConfig 递增，用于预览/确认事务绑定。 */
@@ -115,10 +116,14 @@ function ConfigState({ children }: { children: React.ReactNode }) {
     else action()
   }, [config, draft])
 
-  const reload = useCallback(async () => {
-    // 项目列表与选中项目以 ProjectsProvider 为唯一权威，刷新必须走它（M7-R2 修复）。
+  const reload = useCallback(async (id?: string) => {
+    // 事务化 reload：绑定发起时的项目与 generation；
+    // 等待期间用户切换项目或发生过重新加载 —— 不得清空新项目的未保存草稿（M7-R3 修复）。
+    const target = id ?? projectIdRef.current
+    const genAtStart = loadSeq.current
     await refreshProjectsList()
-    await loadConfig(projectIdRef.current)
+    if (projectIdRef.current !== target || loadSeq.current !== genAtStart) return
+    await loadConfig(target)
   }, [refreshProjectsList, loadConfig])
 
   // 编辑串行化队列：并发编辑必须基于上一次编辑的结果，而不是同一份旧草稿（M7-P1 修复）。

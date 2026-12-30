@@ -124,4 +124,43 @@ describe('TasksPage 任务覆盖', () => {
     await flushAll()
     expect(screen.queryByText(TASK_A)).not.toBeInTheDocument()
   })
+
+  test('A→B→A 后迟到的旧查询响应不得更新当前卡片（ABA）', async () => {
+    const pendingA1 = deferred<TaskInfo>()
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) return configOf('{"mode":"off","name":"A"}\n')
+      if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
+      if (path === `projects/${projectA.id}/task`) {
+        const body = bodyOf(init)
+        if (body.change) return { updated: true }
+        // 首次A查询响应慢；后续查询立即返回新任务
+        return pendingA1.promise
+      }
+      throw new Error('unknown path ' + path)
+    })
+    function Switcher() {
+      const { projects, selectProject } = useConfig()
+      return (
+        <>
+          <button onClick={() => selectProject(projects[1].id)}>to-b</button>
+          <button onClick={() => selectProject(projects[0].id)}>to-a</button>
+        </>
+      )
+    }
+    render(<Providers><TasksPage /><Switcher /></Providers>)
+    const input = screen.getByPlaceholderText('32 位 Task ID')
+    await userEvent.type(input, TASK_A)
+    await userEvent.click(screen.getByRole('button', { name: '查询任务' }))
+
+    // A→B→A 快速切换（期间未完成任何新查询）
+    await userEvent.click(screen.getByText('to-b'))
+    await userEvent.click(screen.getByText('to-a'))
+    await flushAll()
+
+    // 过期的首次A响应此刻才到达 —— 不得更新当前卡片
+    await act(async () => { pendingA1.resolve({ ...taskInfo, id: TASK_A }) })
+    await flushAll()
+    expect(screen.queryByText(TASK_A)).not.toBeInTheDocument()
+  })
 })

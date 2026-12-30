@@ -129,7 +129,27 @@ E2E 覆盖：项目切换（配置页跟随）、任务覆盖（经真实 CLI `s
 
 复审其余意见均为 advisory 级，未阻塞：generation 非响应式读取（隐式耦合，已核实每条递增路径伴随重渲染）、reload 回退竞态（effect 自愈）、edit 响应无 revision（既有，服务端 409 兜底）、tsconfig types 加 node（建议独立 tsconfig）。
 
-### 7.6 R2 剩余风险
+### 7.6 第三轮收敛整改（R3，HEAD 8192891 → 本轮）
+
+仅核实三项，不扩大范围：
+
+| # | 问题 | 结论 | 证据与修复 |
+|---|------|------|-----------|
+| R3-01 | 保存完成后的跨项目 reload | **成立 P1** | `confirm()` 保存后 `await reload()`，reload 无参读取实时 `projectIdRef.current`：A 保存响应延迟期间用户关闭对话框切到 B 并产生草稿，响应到达后 reload(B) 清空 B 草稿。修复：`reload(id?)` 事务化 —— 绑定发起时项目与 generation，等待期间切换/重载则跳过；confirm 传 `diff.projectId`。回归：「保存响应延迟期间切换项目，B 草稿不得被清空」（红→绿） |
+| R3-02 | TasksPage ABA 过期响应 | **成立 P2** | 项目切换不递增 `taskSeq`：A→B→A 后旧响应同时通过序号与项目守卫，旧卡片重新挂回、busy 状态错乱。修复：切换/绑定变化 effect 中递增 `taskSeq` 并清空卡片与 busy。回归：「A→B→A 后迟到的旧查询响应不得更新当前卡片」（红→绿） |
+| R3-03 | 回归测试 mock 路径错误 | **成立 P2（测试缺陷）** | 两个 config 测试用 `endsWith('/save')` 捕获保存，真实 API 为 `POST projects/{id}/config` → 永不匹配，断言空数组属空洞通过。修复：mock 改为按 method===POST 捕获 config 端点，并断言 fetch 层实际 POST 次数为零。已实测：临时回退 R2 守卫 → 2 例 FAIL；恢复守卫 → PASS，检测力确认 |
+
+### 7.7 R3 门禁结果
+
+| 门禁 | 结果 |
+|------|------|
+| Vitest（19 例 = 前两轮 16 + R3 新增 3） | **PASS** 19/19 |
+| tsc -b / vite build / oxlint | **PASS** / **PASS** / 0 error（既有 warning 不变） |
+| 服务端测试 | **PASS** 6 / **SKIPPED** 1（需引擎 env，已单独执行） |
+| 真实引擎集成测试（pin `5ba656cd…` 匹配） | **PASS** 1/1 |
+| Playwright E2E（真实引擎，独占临时目录） | **PASS** 6/6 |
+
+### 7.8 R2 剩余风险
 
 1. CI 仍无法运行 E2E/集成测试（引擎 pin 本机锁定），结果来自本地执行。
 2. ConfigState/HistoryPage 复杂度进一步上升（cc 26/35，advisory 级）：失效校验逻辑集中；建议后续抽出 `useStaleGuard` 类组合函数，本轮不做（避免无关重构）。

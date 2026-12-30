@@ -74,7 +74,8 @@ export function ConfigPage() {
         await configApi.save(active.id, { revision: diff.revision, binding: diff.binding, text: diff.text ?? '' })
       }
       setDiff(null)
-      await reload()
+      // 事务化 reload：绑定本次保存的项目；期间用户已切换则不清空新项目草稿（M7-R3 修复）。
+      await reload(diff.projectId)
       toast.success(diff.backup ? '已恢复配置，并备份恢复前的版本。' : '已写入实际配置文件，原版本已备份。')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))

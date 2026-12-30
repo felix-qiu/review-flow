@@ -23,8 +23,13 @@ export function TasksPage() {
   projectIdRef.current = active?.id
   const spec = config?.formSettings ?? config?.settings
 
-  // 项目切换时立即清除旧项目的任务卡片。
-  useEffect(() => { setTask(null) }, [active?.id])
+  // 项目切换或配置绑定变化时：使在途查询/覆盖失效（递增序号）、清空旧卡片与 busy。
+  // 不递增序号的话，A→B→A 后旧响应会重新通过双重校验（M7-R3 修复）。
+  useEffect(() => {
+    taskSeq.current++
+    setTask(null)
+    setBusy(false)
+  }, [active?.id, config?.binding])
 
   const query = async (id: string) => {
     if (!active || !config) {
