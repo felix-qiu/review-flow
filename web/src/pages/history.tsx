@@ -55,6 +55,21 @@ function FindingCard({ finding }: { finding: Finding }) {
         <Field label="建议" value={finding.recommendation} />
         <Field label="处理说明" value={finding.resolution} />
         <Field label="验证者" value={finding.verifier} />
+        <div className="sm:col-span-2">
+          <div className="text-xs font-medium text-muted-foreground">状态迁移历史</div>
+          {finding.history?.length ? (
+            <div className="mt-1 space-y-1">
+              {finding.history.map((h, i) => (
+                <div key={i} className="flex flex-wrap gap-x-3 gap-y-0.5 rounded border bg-muted/30 px-2 py-1 text-xs">
+                  {Object.entries(h).map(([k, v]) =>
+                    v ? <span key={k}><span className="text-muted-foreground">{k}</span> {String(v)}</span> : null)}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">暂无记录</p>
+          )}
+        </div>
       </CardContent>
     </Card>
   )
@@ -72,6 +87,8 @@ function Detail({ detail }: { detail: TaskDetail }) {
         <TabsTrigger value="overview">任务概览</TabsTrigger>
         <TabsTrigger value="reviews">审核执行记录</TabsTrigger>
         <TabsTrigger value="findings">Finding{findings.length ? ` (${findings.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="fixes">修复轮次{detail.fixes.length ? ` (${detail.fixes.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="verifications">验证摘要{detail.verifications.length ? ` (${detail.verifications.length})` : ''}</TabsTrigger>
         <TabsTrigger value="events">事件与异常</TabsTrigger>
       </TabsList>
 
@@ -102,6 +119,16 @@ function Detail({ detail }: { detail: TaskDetail }) {
             <Field label="选择来源" value={detail.selection ? `${detail.selection.source} · ${detail.selection.mode}` : null} />
           </CardContent>
         </Card>
+        {detail.handoff && (
+          <Card>
+            <CardHeader className="py-3"><CardTitle className="text-sm">负责人交接</CardTitle></CardHeader>
+            <CardContent className="grid gap-3 pt-0 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.entries(detail.handoff).map(([k, v]) => (
+                <Field key={k} label={k} value={typeof v === 'object' ? JSON.stringify(v) : String(v)} />
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </TabsContent>
 
       <TabsContent value="reviews" className="space-y-4">
@@ -122,10 +149,30 @@ function Detail({ detail }: { detail: TaskDetail }) {
               {r.attempt && Object.entries(r.attempt).map(([k, v]) => (
                 <Field key={k} label={k} value={v} />
               ))}
+              {r.imported && <Field label="导入来源" value={r.imported} />}
               {(['head', 'base', 'previous'] as const).map((k) =>
                 r[k] ? <Field key={k} label={k.toUpperCase()} value={<span className="font-mono">{r[k]!.slice(0, 12)}</span>} /> : null
               )}
             </CardContent>
+            {r.continuation && (
+              <CardContent className="grid gap-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="sm:col-span-2 lg:col-span-4 text-xs font-medium text-muted-foreground">继续审核授权</div>
+                {Object.entries(r.continuation).map(([k, v]) => (
+                  <Field key={k} label={k} value={typeof v === 'object' ? JSON.stringify(v) : String(v)} />
+                ))}
+              </CardContent>
+            )}
+            {r.checks?.length ? (
+              <CardContent className="border-t pt-3">
+                <div className="flex flex-wrap gap-2">
+                  {r.checks.map((c, i) => (
+                    <span key={i} className="rounded border bg-muted/40 px-2 py-0.5 text-xs">
+                      {typeof c === 'object' ? Object.entries(c as Record<string, unknown>).map(([k, v]) => `${k}=${String(v)}`).join(' ') : String(c)}
+                    </span>
+                  ))}
+                </div>
+              </CardContent>
+            ) : null}
           </Card>
         ))}
         {detail.reviews.length === 0 && <p className="text-sm text-muted-foreground">暂无审核执行记录。</p>}
@@ -152,6 +199,31 @@ function Detail({ detail }: { detail: TaskDetail }) {
         {findings.length === 0 && <p className="text-sm text-muted-foreground">无匹配 Finding。</p>}
       </TabsContent>
 
+      <TabsContent value="fixes" className="space-y-4">
+        {detail.fixes.length ? detail.fixes.map((f, i) => (
+          <Card key={i}>
+            <CardHeader className="py-3"><CardTitle className="text-sm">第 {i + 1} 轮</CardTitle></CardHeader>
+            <CardContent className="grid gap-3 pt-0 sm:grid-cols-2">
+              <Field label="结果" value={f.outcome ? zh(f.outcome) : null} />
+              <Field label="证据" value={f.evidence} />
+              <Field label="涉及 Finding" value={f.findings?.length ? f.findings.join('、') : null} />
+            </CardContent>
+          </Card>
+        )) : <p className="text-sm text-muted-foreground">暂无记录。</p>}
+      </TabsContent>
+
+      <TabsContent value="verifications" className="space-y-4">
+        {detail.verifications.length ? detail.verifications.map((v, i) => (
+          <Card key={i}>
+            <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.entries(v).map(([k, val]) => (
+                <Field key={k} label={k} value={typeof val === 'object' ? JSON.stringify(val) : String(val)} />
+              ))}
+            </CardContent>
+          </Card>
+        )) : <p className="text-sm text-muted-foreground">暂无记录。</p>}
+      </TabsContent>
+
       <TabsContent value="events">
         <Card>
           <CardContent className="pt-4">
@@ -163,6 +235,7 @@ function Detail({ detail }: { detail: TaskDetail }) {
                   <TableHead>阶段</TableHead>
                   <TableHead>工具</TableHead>
                   <TableHead>异常</TableHead>
+                  <TableHead>送达</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -173,6 +246,14 @@ function Detail({ detail }: { detail: TaskDetail }) {
                     <TableCell>{e.role === 'pre' ? '前置' : e.role === 'formal' ? '正式' : '—'}</TableCell>
                     <TableCell>{e.tool ?? '—'}</TableCell>
                     <TableCell>{e.error ? <Badge variant="destructive">{zh(e.error)}</Badge> : '—'}</TableCell>
+                    <TableCell>
+                      {e.delivery ? (
+                        <Badge variant={e.delivery === 'unknown' ? 'destructive' : 'outline'}>delivery={e.delivery}</Badge>
+                      ) : '—'}
+                      {e.delivery === 'unknown' && (
+                        <p className="mt-1 max-w-48 text-xs text-muted-foreground">送达状态未知，请由负责人核实；不会自动重发。</p>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -289,7 +370,7 @@ export function HistoryPage() {
         </CardContent>
       </Card>
 
-      {detail && <Detail detail={detail} />}
+      {detail && <Detail key={detail.id} detail={detail} />}
     </div>
   )
 }

@@ -19,7 +19,10 @@ export function TasksPage() {
   const spec = config?.formSettings ?? config?.settings
 
   const query = async (id: string) => {
-    if (!active || !config) return
+    if (!active || !config) {
+      toast.error('当前项目配置不可用，请先在「项目管理」完成配置绑定。')
+      return
+    }
     if (!/^[a-f0-9]{32}$/.test(id)) { toast.error('请输入 32 位 Task ID。'); return }
     setBusy(true)
     try {
@@ -32,7 +35,10 @@ export function TasksPage() {
   }
 
   const override = async (role: string, choice: string) => {
-    if (!active || !config) return
+    if (!active || !config) {
+      toast.error('当前项目配置不可用，请先在「项目管理」完成配置绑定。')
+      return
+    }
     if (dirty) { toast.error('请先处理项目配置草稿，再更新任务覆盖。'); return }
     setBusy(true)
     try {

@@ -11,7 +11,7 @@ import { formatTime } from '@/lib/labels'
 import { useConfig } from '@/hooks/use-config'
 
 export function ConfigPage() {
-  const { active, config, draft, setDraft, dirty, reload } = useConfig()
+  const { active, config, draft, setDraft, dirty, reload, protect } = useConfig()
   const [diff, setDiff] = useState<{ title: string; patch: string; backup?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -101,7 +101,7 @@ export function ConfigPage() {
             className="h-96 w-full resize-y rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => void reload()} disabled={busy}>放弃修改</Button>
+            <Button variant="outline" onClick={() => protect(() => void reload())} disabled={busy}>放弃修改</Button>
             <Button onClick={() => void showDiff()} disabled={busy || !dirty}>预览并保存</Button>
           </div>
         </CardContent>

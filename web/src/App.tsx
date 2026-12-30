@@ -52,7 +52,7 @@ function Shell({ path, theme, onToggleTheme, children }: {
   onToggleTheme: () => void
   children: React.ReactNode
 }) {
-  const { projects, projectId, selectProject } = useConfig()
+  const { projects, projectId, selectProject, protect } = useConfig()
   return (
     <SidebarProvider>
       <AppSidebar
@@ -60,7 +60,7 @@ function Shell({ path, theme, onToggleTheme, children }: {
         onToggleTheme={onToggleTheme}
         projects={projects}
         projectId={projectId}
-        onSelectProject={selectProject}
+        onSelectProject={(id) => protect(() => selectProject(id))}
       />
       <main className="flex min-h-svh flex-1 flex-col">
         <Header fixed>
