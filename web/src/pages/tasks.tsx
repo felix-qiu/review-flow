@@ -19,6 +19,8 @@ export function TasksPage() {
   const [task, setTask] = useState<(TaskInfo & { projectId: string }) | null>(null)
   const [busy, setBusy] = useState(false)
   const taskSeq = useRef(0)
+  const projectIdRef = useRef(active?.id)
+  projectIdRef.current = active?.id
   const spec = config?.formSettings ?? config?.settings
 
   // 项目切换时立即清除旧项目的任务卡片。
@@ -38,7 +40,7 @@ export function TasksPage() {
     try {
       const info = await taskApi.get(projectId, { revision, binding, id })
       // 响应期间已切换项目或发起了更新的查询 —— 过期结果不得展示。
-      if (seq !== taskSeq.current) return
+      if (seq !== taskSeq.current || projectIdRef.current !== projectId) return
       setTask({ ...info, projectId })
     } catch (e) {
       if (seq === taskSeq.current) toast.error(e instanceof Error ? e.message : String(e))
@@ -69,7 +71,7 @@ export function TasksPage() {
       })
       toast.success('任务覆盖已通过审核 CLI 更新。')
       const info = await taskApi.get(projectId, { revision, binding, id: task.id })
-      if (seq !== taskSeq.current) return
+      if (seq !== taskSeq.current || projectIdRef.current !== projectId) return
       setTask({ ...info, projectId })
     } catch (e) {
       if (seq === taskSeq.current) toast.error(e instanceof Error ? e.message : String(e))

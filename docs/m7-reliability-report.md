@@ -119,7 +119,17 @@ E2E 覆盖：项目切换（配置页跟随）、任务覆盖（经真实 CLI `s
 | Playwright E2E（真实引擎，本次运行独占临时目录） | **PASS** 6/6，运行后临时目录已清理，无残留 |
 | oxlint | 0 error；既有 warnings（复杂度提示为非阻塞 advisory） |
 
-### 7.5 R2 剩余风险
+### 7.5 独立复审闭环（fresh-context Agent，HEAD 65349f6）
+
+复审结论：5/6 项闭环；发现 1 个 P2 新问题 **T1**：tasks.tsx query/override 响应后只校验请求序号、不校验项目身份 —— 切项目后迟到的响应会把旧项目任务卡片重新挂回 UI（跨项目写入仍有入队守卫兜底，不会发生）。
+
+闭环处理（先红后绿）：
+- 新增回归「切项目后迟到的查询响应不会把旧项目任务卡片重新挂回」：修复前 FAIL（卡片重新出现），修复后 PASS。
+- 修复：`tasks.tsx` 增加 `projectIdRef`，query/override-requery 响应后双重校验（序号 + 项目身份）。
+
+复审其余意见均为 advisory 级，未阻塞：generation 非响应式读取（隐式耦合，已核实每条递增路径伴随重渲染）、reload 回退竞态（effect 自愈）、edit 响应无 revision（既有，服务端 409 兜底）、tsconfig types 加 node（建议独立 tsconfig）。
+
+### 7.6 R2 剩余风险
 
 1. CI 仍无法运行 E2E/集成测试（引擎 pin 本机锁定），结果来自本地执行。
 2. ConfigState/HistoryPage 复杂度进一步上升（cc 26/35，advisory 级）：失效校验逻辑集中；建议后续抽出 `useStaleGuard` 类组合函数，本轮不做（避免无关重构）。

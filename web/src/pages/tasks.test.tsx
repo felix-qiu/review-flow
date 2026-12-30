@@ -1,11 +1,12 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectsProvider } from '../hooks/use-projects'
 import { ConfigProvider, useConfig } from '../hooks/use-config'
 import { TasksPage } from '../pages/tasks'
 import { projectA, projectB, configOf, taskInfo } from '../test/fixtures'
-import { installFetchMock, bodyOf, flush, flushAll } from '../test/api-mock'
+import type { TaskInfo } from '@/lib/api'
+import { installFetchMock, bodyOf, flush, flushAll, deferred } from '../test/api-mock'
 
 const TASK_A = 'c'.repeat(32)
 const TASK_B = 'd'.repeat(32)
@@ -89,5 +90,38 @@ describe('TasksPage 任务覆盖', () => {
 
     // 即使卡片被强制渲染，覆盖也不得把项目A的任务发到项目B的端点
     expect(overrides).toEqual([])
+  })
+
+  test('切项目后迟到的查询响应不会把旧项目任务卡片重新挂回', async () => {
+    const pendingQuery = deferred<TaskInfo>()
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) return configOf('{"mode":"off","name":"A"}\n')
+      if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
+      if (path === `projects/${projectA.id}/task`) {
+        const body = bodyOf(init)
+        if (body.change) return { updated: true }
+        return pendingQuery.promise // 首次查询响应慢
+      }
+      throw new Error('unknown path ' + path)
+    })
+    function Switcher() {
+      const { projects, selectProject } = useConfig()
+      return <button onClick={() => selectProject(projects[1].id)}>switch</button>
+    }
+    render(<Providers><TasksPage /><Switcher /></Providers>)
+    const input = screen.getByPlaceholderText('32 位 Task ID')
+    await userEvent.type(input, TASK_A)
+    await userEvent.click(screen.getByRole('button', { name: '查询任务' }))
+
+    // 响应未到时已切到项目B（卡片先被清空）
+    await userEvent.click(screen.getByText('switch'))
+    await flushAll()
+    expect(screen.queryByText(TASK_A)).not.toBeInTheDocument()
+
+    // 迟到的项目A查询响应此刻才到达 —— 不得把旧卡片重新挂回项目B页面
+    await act(async () => { pendingQuery.resolve({ ...taskInfo, id: TASK_A }) })
+    await flushAll()
+    expect(screen.queryByText(TASK_A)).not.toBeInTheDocument()
   })
 })
