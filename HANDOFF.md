@@ -33,10 +33,16 @@
 5. **FlowPreview 样式**（`f6004cc`）：按用户参考图实现——浅色卡片、左侧圆角图标块（size-10 rounded-xl）、节点间连接线、右侧「执行/跳过」软色徽章（执行 = `bg-primary/10 text-primary`）。
 
 ## ⚠️ 未完成 / 待办
-1. **git push 失败**：`9671b81`、`f6004cc` 两个本地提交未推送（github.com 443 连接超时，网络问题）。下次会话先 `git push origin feat/shadcn-ui-refactor`。
+1. ~~git push~~ ✅ 已全部推送（远端与本地同步至 `95a9c18`）。
 2. **FlowPreview 视觉待用户验收**：参考图样式刚实现，用户尚未确认。若仍不满意，可考虑 reactflow（已装 recharts 未使用，reactflow 未装）做真正的流程图。
-3. **待验收项**：⌘K 面板、主题切换（刚修好，需确认）、各页面表单编辑 → 保存链路（edit → diff → save → reload）端到端验证。
-4. 旧版遗留细节未 100% 对齐：`agv` 工具的表单字段、config 页 JSONC 提示等，可对照 `public/app.js` 校验。
+3. **待验收项**：⌘K 面板、主题切换（人工浏览器验收）。~~edit → diff → save → restore 链路~~ ✅ 已用 API 端到端验证通过（fixRounds 3→2 → diff → save → 备份恢复，配置已还原）。
+4. ~~旧版遗留细节对齐~~ ✅ 已核对：tools 页 agv 字段（provider/model/version）、config 页 JSONC 徽章/共享提示/warning 均与 `public/app.js` 一致。
+5. ~~主 chunk >500KB~~ ✅ 已在 `vite.config.ts` 做 vendor 分包（`95a9c18`），最大 chunk 266KB。
+
+### API 验证备注（供后续调试）
+- POST 必须带 `Origin: http://127.0.0.1:4173`，否则 403「请求来源无效」
+- `/edit` 需要 `text`（当前草稿全文）+ `binding`（= digest(configPath)，GET /config 返回值）+ `revision`
+- 字段名直接用 `preRuns`/`fixRounds`（不带 `settings.` 前缀）；`preRuns` 当前限制 0–1
 
 ## 关键决策
 - HashRouter（匹配旧版 `#/history` 习惯）；新版从 `web/dist/` 服务，SPA 回退；旧版在 `/legacy/`
