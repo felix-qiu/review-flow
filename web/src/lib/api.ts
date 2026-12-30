@@ -109,3 +109,80 @@ export const historyApi = {
   list: (projectId: string) => api<TaskRow[]>(`projects/${projectId}/history`),
   detail: (projectId: string, id: string) => api<TaskDetail>(`projects/${projectId}/history`, 'POST', { id }),
 };
+
+export interface ToolConfig {
+  enabled?: boolean;
+  path?: string;
+  provider?: string;
+  model?: string;
+  effort?: string;
+  timeout?: number;
+  version?: string;
+  isolation_evidence?: string;
+}
+
+export interface FormSettings {
+  pre: boolean;
+  formal: boolean;
+  preRuns: number;
+  fixRounds: number;
+  formalRounds: number;
+  roles: { pre: string[]; formal: string[]; verifier: string[] };
+  tools: Record<string, ToolConfig>;
+}
+
+export interface BackupEntry { id: string; createdAt: string }
+
+export interface ConfigInfo {
+  text: string;
+  formText: string;
+  formSettings: FormSettings;
+  settings: FormSettings;
+  revision: number;
+  binding: string;
+  warning: string | null;
+  jsonc: boolean;
+  backups: BackupEntry[];
+  shared: { name: string }[];
+}
+
+export interface Detection { name: string; path: string | null; version: string | null; complete: boolean; evidenceExists: boolean | null; evidenceConfigured: boolean }
+
+export interface TaskInfo {
+  id: string;
+  risk: string | null;
+  stages: Record<string, { enabled: boolean; source: string; runs: number; status: string | null; failure: string | null; override: string }>;
+  blockers: string[];
+}
+
+export const projectsApi = {
+  list: () => api<Project[]>('projects'),
+  create: (data: Record<string, string>) => api<Project>('projects', 'POST', data),
+  update: (id: string, data: Record<string, string>) => api<Project>(`projects/${id}`, 'PUT', data),
+  remove: (id: string) => api<void>(`projects/${id}`, 'DELETE'),
+};
+
+export const configApi = {
+  get: (projectId: string) => api<ConfigInfo>(`projects/${projectId}/config`),
+  edit: (projectId: string, body: { revision: number; binding: string; text: string; changes: { field: string; value: unknown }[] }) =>
+    api<{ text: string; settings: FormSettings }>(`projects/${projectId}/edit`, 'POST', body),
+  diff: (projectId: string, body: { revision: number; binding: string; text?: string; backup?: string }) =>
+    api<{ patch: string }>(`projects/${projectId}/diff`, 'POST', body),
+  save: (projectId: string, body: { revision: number; binding: string; text: string }) =>
+    api<void>(`projects/${projectId}/config`, 'POST', body),
+  restore: (projectId: string, body: { revision: number; binding: string; backup: string }) =>
+    api<void>(`projects/${projectId}/restore`, 'POST', body),
+};
+
+export const toolsApi = {
+  detect: (projectId: string) => api<Detection[]>(`projects/${projectId}/tools`),
+};
+
+export const taskApi = {
+  get: (projectId: string, body: { revision: number; binding: string; id: string }) =>
+    api<TaskInfo>(`projects/${projectId}/task`, 'POST', body),
+  override: (projectId: string, body: { revision: number; binding: string; id: string; change: { role: string; choice: string } }) =>
+    api<{ updated: boolean }>(`projects/${projectId}/task`, 'POST', body),
+};
+
+export type ProjectDetail = Project & { shared: { name: string }[]; configMode: string; actualConfig: string | null; detectedEnginePath: string | null; engineVersion: string | null }

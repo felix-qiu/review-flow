@@ -6,7 +6,6 @@ import {
 } from '@/components/ui/breadcrumb'
 import { AppSidebar } from '@/components/app-sidebar'
 import { Header } from '@/components/header'
-import { PageTransition } from '@/components/page-transition'
 import { CommandPalette } from '@/components/command-palette'
 import { useProjects } from '@/hooks/use-projects'
 
@@ -53,13 +52,11 @@ export function Layout({ page, children }: { page: { title: string; description:
           </div>
         </Header>
         <div className="flex-1 p-4 md:p-6">
-          <PageTransition>
-            <div className="mb-4">
-              <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
-              <p className="text-sm text-muted-foreground">{page.description}</p>
-            </div>
-            {children}
-          </PageTransition>
+          <div className="mb-4">
+            <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+            <p className="text-sm text-muted-foreground">{page.description}</p>
+          </div>
+          {children}
         </div>
       </main>
       <CommandPalette />
