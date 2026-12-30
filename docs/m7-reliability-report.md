@@ -3,6 +3,8 @@
 基线：`4d8ffdc2b496a277fcef033f522218cbd01c18a7`（main）· 审核：REQUEST_CHANGES
 状态：**Draft PR — 未合并，待 Owner 与独立复审 Agent 决策**
 
+> 第二轮增量整改（R2）见文末「七」。
+
 ## 一、独立问题核实结论
 
 不默认审核报告全部成立。逐项核实源码、触发条件与实际影响后：
@@ -64,3 +66,62 @@ E2E 覆盖：项目切换（配置页跟随）、任务覆盖（经真实 CLI `s
 
 - 分支 `m7-reliability-fixes` → Draft PR（不自行合并）
 - 回归测试：`web/src/**/*.test.tsx`（5 文件 8 例）、`web/e2e/review-flow.spec.ts`（6 场景）
+
+## 七、第二轮增量整改（R2）
+
+复审 HEAD：`532a098985691facebd7471fc05299d224abfd04` · 结论：REQUEST_CHANGES
+
+### 7.1 独立核实结论（先核实，不默认接受）
+
+| # | 候选问题 | 结论 | 严重度 | 核实证据 |
+|---|---------|------|--------|---------|
+| R2-1 | 编辑队列执行时读项目身份 → 旧项目排队操作应用到新项目 | **成立** | P1 | `edit` 的 `run` 在执行时才读 `projectIdRef.current`：编辑1在途时入队编辑2，用户切到项目B，编辑2以 B 的 id/revision/草稿发出 → 把 A 意图的变更写到 B。回归：`use-config.test.tsx`「排队中的编辑属于入队时的项目」 |
+| R2-2 | ConfigState 与 ProjectsProvider 重复维护 projects；refreshProjects 不更新权威 Provider | **成立** | P1 | ConfigState 本地 `useState(initial)` + effect 同步；`reload`/`refreshProjects` 只 `setProjects` 本地副本。侧边栏（消费 ProjectsProvider）与 ConfigContext.projects 双源漂移；新增项目后侧边栏不更新。回归：「refreshProjects 更新权威项目列表」 |
+| R2-3 | 配置预览仅快照文本，未冻结 projectId/revision/binding/generation | **成立** | P1 | `confirm()` 用实时 `active`/`config`：预览打开期间切项目 → 把 A 预览的差异写进 B；期间 reload（外部修改）→ 用过期 revision 保存（服务端 409 兼住，但 UI 语义仍是过期写入）。回归：`config.test.tsx` 2 例 |
+| R2-4 | TasksPage 查询结果未绑定项目身份 | **成立** | P1 | `task` state 跨项目残留：A 查到任务后切到 B，卡片仍展示 A 的任务；此时覆盖会以 B 的端点+revision 发出（错绑请求）。且查询无序号，慢响应可覆盖新查询。回归：「切换项目后旧任务卡片不展示」 |
+| R2-5 | HistoryPage 同项目请求乱序、ABA 过期响应、旧列表残留 | **成立** | P2 | `select`/`refresh` 只有项目守卫无请求序号：同项目两次选中，慢的旧响应覆盖新详情；A→B→A 快速切换后，首次 A 的过期列表响应在回到 A 时通过项目守卫写入；切项目时旧列表行残留直到新响应到达。回归：2 例 |
+| R2-6 | E2E setup/teardown 对环境变量指定目录直接递归删除 | **成立** | P2 | `rmSync(process.env.REVIEWFLOW_E2E_DATA \|\| '/tmp/reviewflow-e2e', {recursive:true})`：env 误指向家目录/仓库目录会被清空。回归：`src/test/cleanup.test.ts` |
+
+### 7.2 修复方案（保持 React Context 架构，不引入新状态库）
+
+1. **`use-config.tsx`**：
+   - 删除本地 projects 副本，`projects` 直接消费 ProjectsProvider；`reload`/`refreshProjects` 委托权威 `refresh()`（R2-2）。
+   - `loadSeq` 升级为 generation：编辑**入队时**冻结事务身份 `{projectId, revision, binding, generation}`，执行前与响应后均校验；项目切换/配置重载使队列中未执行的旧编辑失效；草稿文本仍在执行时读取（保证串行编辑基于上一次结果）（R2-1）。
+   - context 暴露 `generation` 供预览事务绑定。
+2. **`config.tsx`**：预览快照完整事务上下文 `{projectId, revision, binding, generation, text/backup}`；确认保存前逐一校验，任一变化 → 拒绝并提示重新预览（R2-3）。
+3. **`tasks.tsx`**：查询结果绑定 `{projectId}` + 请求序号；切换项目立即清空卡片；响应/覆盖前后校验项目身份与序号；覆盖后按同一项目身份重查（R2-4）。
+4. **`history.tsx`**：页面级请求序号 `reqSeq`，`refresh`/`select` 共用；切换项目清空旧列表；所有响应双重校验（项目身份 + 序号）（R2-5）。
+5. **E2E**：`src/test/e2e-cleanup.ts` 提供 `makeRunDir()`（系统临时目录 + `reviewflow-e2e-` 前缀）与 `safeRm()`（仅允许删除临时目录内带前缀的目录，否则抛错）；`playwright.config.ts` 每次运行创建独占目录；teardown 只删本次运行目录（R2-6）。
+
+### 7.3 R2 回归测试（先红后绿，全部保留第一轮 8 例）
+
+新增 8 例，修复前全部 FAIL，修复后 PASS：
+
+| 测试 | 覆盖 |
+|------|------|
+| use-config「排队中的编辑属于入队时的项目」 | R2-1：修复前编辑请求打到项目B；修复后旧编辑在执行前被丢弃（0 次额外请求），B 草稿不受污染 |
+| use-config「refreshProjects 更新权威项目列表」 | R2-2：修复前 ProjectsProvider 消费者仍见旧列表 |
+| config「预览期间项目切换后确认保存被拒绝」 | R2-3：修复前把 A 的差异写进 B |
+| config「预览期间 reload（revision 变化）后确认保存被拒绝」 | R2-3 |
+| tasks「切换项目后旧任务卡片不展示，覆盖不跨项目」 | R2-4 |
+| history「同项目详情请求逆序时后发出者胜出」 | R2-5 |
+| history「A→B→A 快速切换后过期列表响应被丢弃」 | R2-5 |
+| cleanup「只允许删除临时目录内带前缀的目录」 | R2-6：拒绝 `/`、家目录、仓库目录、无前缀临时目录 |
+
+### 7.4 R2 完整门禁结果
+
+| 门禁 | 结果 |
+|------|------|
+| Vitest（16 例 = 第一轮 8 + 第二轮 8） | **PASS** 16/16 |
+| tsc -b / vite build | **PASS** / **PASS** |
+| 服务端测试 | **PASS** 6 / **SKIPPED** 1（需引擎 env，已单独执行） |
+| 真实引擎集成测试（pin `5ba656cd…` 匹配） | **PASS** 1/1 |
+| Playwright E2E（真实引擎，本次运行独占临时目录） | **PASS** 6/6，运行后临时目录已清理，无残留 |
+| oxlint | 0 error；既有 warnings（复杂度提示为非阻塞 advisory） |
+
+### 7.5 R2 剩余风险
+
+1. CI 仍无法运行 E2E/集成测试（引擎 pin 本机锁定），结果来自本地执行。
+2. ConfigState/HistoryPage 复杂度进一步上升（cc 26/35，advisory 级）：失效校验逻辑集中；建议后续抽出 `useStaleGuard` 类组合函数，本轮不做（避免无关重构）。
+3. 编辑失效策略为「项目切换/重载即丢弃」：用户在 A 的排队编辑在切回 A 后不会自动重放（需重新提交），属保守安全取向。
+4. CSP 内联样式拦截为既有问题，未动。

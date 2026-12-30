@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -14,9 +14,15 @@ import { useConfig } from '@/hooks/use-config'
 export function TasksPage() {
   const { active, config, dirty } = useConfig()
   const [taskId, setTaskId] = useState('')
-  const [task, setTask] = useState<TaskInfo | null>(null)
+  // 查询结果绑定项目身份 + 请求序号：切换项目后旧任务卡片不残留，
+  // 过期响应不得展示，覆盖请求不得跨项目发出（M7-R2 修复）。
+  const [task, setTask] = useState<(TaskInfo & { projectId: string }) | null>(null)
   const [busy, setBusy] = useState(false)
+  const taskSeq = useRef(0)
   const spec = config?.formSettings ?? config?.settings
+
+  // 项目切换时立即清除旧项目的任务卡片。
+  useEffect(() => { setTask(null) }, [active?.id])
 
   const query = async (id: string) => {
     if (!active || !config) {
@@ -24,13 +30,20 @@ export function TasksPage() {
       return
     }
     if (!/^[a-f0-9]{32}$/.test(id)) { toast.error('请输入 32 位 Task ID。'); return }
+    const projectId = active.id
+    const revision = config.revision
+    const binding = config.binding
+    const seq = ++taskSeq.current
     setBusy(true)
     try {
-      setTask(await taskApi.get(active.id, { revision: config.revision, binding: config.binding, id }))
+      const info = await taskApi.get(projectId, { revision, binding, id })
+      // 响应期间已切换项目或发起了更新的查询 —— 过期结果不得展示。
+      if (seq !== taskSeq.current) return
+      setTask({ ...info, projectId })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
+      if (seq === taskSeq.current) toast.error(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false)
+      if (seq === taskSeq.current) setBusy(false)
     }
   }
 
@@ -41,19 +54,27 @@ export function TasksPage() {
     }
     // 覆盖必须作用于已查询出的任务本身；输入框内容可能已被改成其它 ID（M7-P1 修复）。
     if (!task) return
+    // 卡片所属项目必须仍是当前项目，覆盖不得跨项目发出（M7-R2 修复）。
+    if (task.projectId !== active.id) return
     if (dirty) { toast.error('请先处理项目配置草稿，再更新任务覆盖。'); return }
+    const projectId = active.id
+    const revision = config.revision
+    const binding = config.binding
+    const seq = ++taskSeq.current
     setBusy(true)
     try {
-      await taskApi.override(active.id, {
-        revision: config.revision, binding: config.binding, id: task.id,
+      await taskApi.override(projectId, {
+        revision, binding, id: task.id,
         change: { role, choice },
       })
       toast.success('任务覆盖已通过审核 CLI 更新。')
-      await query(task.id)
+      const info = await taskApi.get(projectId, { revision, binding, id: task.id })
+      if (seq !== taskSeq.current) return
+      setTask({ ...info, projectId })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
+      if (seq === taskSeq.current) toast.error(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false)
+      if (seq === taskSeq.current) setBusy(false)
     }
   }
 

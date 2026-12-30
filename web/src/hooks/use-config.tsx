@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import { configApi, projectsApi, type ConfigInfo, type ProjectDetail } from '@/lib/api'
+import { configApi, type ConfigInfo, type ProjectDetail } from '@/lib/api'
 import { ProjectsProvider, useProjects } from '@/hooks/use-projects'
 
 type ConfigContextValue = {
@@ -20,6 +20,8 @@ type ConfigContextValue = {
   reload: () => Promise<void>
   edit: (changes: { field: string; value: unknown }[]) => Promise<void>
   refreshProjects: () => Promise<void>
+  /** 配置加载世代：每次 loadConfig 递增，用于预览/确认事务绑定。 */
+  generation: number
   /** 有未保存草稿时先弹确认框，确认后执行 action（对齐旧版 protectDraft）。 */
   protect: (action: () => void) => void
 }
@@ -37,16 +39,17 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
 }
 
 function ConfigState({ children }: { children: React.ReactNode }) {
-  const { projects: initial, projectId, select } = useProjects()
-  const [projects, setProjects] = useState<ProjectDetail[]>(initial)
+  // 项目列表/选中项目的唯一权威来源是 ProjectsProvider；
+  // ConfigState 不再复制一份 projects，避免双源漂移（M7-R2 修复）。
+  const { projects, projectId, select, refresh: refreshProjectsList } = useProjects()
   const [config, setConfig] = useState<ConfigInfo | null>(null)
   const [draft, setDraftState] = useState('')
   const [loading, setLoading] = useState(false)
   const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null)
 
   // 用 ref 读取最新 projects/projectId/config/draft，避免回调闭包读到过期值。
-  const projectsRef = useRef(initial)
-  projectsRef.current = initial
+  const projectsRef = useRef(projects)
+  projectsRef.current = projects
   const projectIdRef = useRef(projectId)
   projectIdRef.current = projectId
   const configRef = useRef(config)
@@ -57,10 +60,9 @@ function ConfigState({ children }: { children: React.ReactNode }) {
     draftRef.current = value
     setDraftState(value)
   }, [])
-  // 异步加载序号：只接受最新一次加载的响应，丢弃过期项目配置（M7-P1 修复）。
+  // 异步加载序号（generation）：只接受最新一次加载的响应；
+  // 编辑/确认保存入队时绑定 generation，配置重新加载后旧操作失效（M7-R2 修复）。
   const loadSeq = useRef(0)
-
-  useEffect(() => { setProjects(initial) }, [initial])
 
   const active: ProjectDetail | undefined = projects.find((p) => p.id === projectId)
   const dirty = Boolean(config && draft !== config.text)
@@ -114,39 +116,50 @@ function ConfigState({ children }: { children: React.ReactNode }) {
   }, [config, draft])
 
   const reload = useCallback(async () => {
-    setProjects(await projectsApi.list())
-    await loadConfig(projectId)
-  }, [projectId, loadConfig])
+    // 项目列表与选中项目以 ProjectsProvider 为唯一权威，刷新必须走它（M7-R2 修复）。
+    await refreshProjectsList()
+    await loadConfig(projectIdRef.current)
+  }, [refreshProjectsList, loadConfig])
 
   // 编辑串行化队列：并发编辑必须基于上一次编辑的结果，而不是同一份旧草稿（M7-P1 修复）。
+  // 入队时冻结 {项目, revision, binding, 草稿, generation}，执行前与响应后都校验：
+  // 项目切换或配置重新加载会使队列中尚未执行的旧编辑失效（M7-R2 修复）。
   const editQueue = useRef<Promise<unknown>>(Promise.resolve())
 
   const edit = useCallback((changes: { field: string; value: unknown }[]) => {
+    // 入队时冻结事务身份 {项目, revision, binding, generation}（而不是执行时再读 ref）；
+    // 草稿文本在执行时读取 —— 此时队列中前一次编辑的结果已写入 draftRef，
+    // 保证串行编辑基于最新草稿。
+    const id = projectIdRef.current
+    const current = configRef.current
+    const generation = loadSeq.current
+    if (!current || !id) return Promise.resolve()
     const run = async () => {
-      const id = projectIdRef.current
-      const current = configRef.current
-      if (!current || !id) return
+      // 执行前校验：项目已切换或配置已重新加载 —— 旧编辑不得发出。
+      if (projectIdRef.current !== id || loadSeq.current !== generation) return
       const result = await configApi.edit(id, {
         revision: current.revision, binding: current.binding, text: draftRef.current, changes,
       })
-      // 编辑请求期间切换了项目 —— 过期结果不得写入新项目的草稿。
-      if (projectIdRef.current !== id) return
+      // 响应后校验：请求期间切换了项目或重新加载了配置 —— 过期结果不得写入。
+      if (projectIdRef.current !== id || loadSeq.current !== generation) return
       updateDraft(result.text)
       setConfig((c) => c ? { ...c, formText: result.text, formSettings: result.settings } : c)
     }
     const next = editQueue.current.then(run, run)
     editQueue.current = next.catch(() => { /* 错误由调用方处理，队列继续 */ })
     return next
-  }, [])
+  }, [updateDraft])
 
   const refreshProjects = useCallback(async () => {
-    setProjects(await projectsApi.list())
-  }, [])
+    await refreshProjectsList()
+  }, [refreshProjectsList])
 
   return (
     <ConfigContext.Provider value={{
       projects, projectId, selectProject: select, active, config, draft, setDraft,
       dirty, loading, reload, edit, refreshProjects, protect,
+      /** 配置加载世代：每次 loadConfig 递增，用于预览/确认事务绑定（M7-R2）。 */
+      generation: loadSeq.current,
     }}>
       {children}
       <Dialog open={Boolean(confirmAction)} onOpenChange={(open) => !open && setConfirmAction(null)}>

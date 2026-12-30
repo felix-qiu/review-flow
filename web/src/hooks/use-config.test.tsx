@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { ProjectsProvider } from './use-projects'
+import { ProjectsProvider, useProjects } from './use-projects'
 import { ConfigProvider, useConfig } from './use-config'
 import { projectA, projectB, configOf } from '../test/fixtures'
 import { installFetchMock, bodyOf, flush, deferred } from '../test/api-mock'
@@ -101,5 +101,74 @@ describe('useConfig', () => {
     })
     // 修复前：过期编辑结果覆盖项目B的草稿
     expect(result.current.draft).toBe(TEXT_B)
+  })
+
+  test('排队中的编辑属于入队时的项目，不得在切换后应用到新项目', async () => {
+    const pendingEdit1 = deferred<{ text: string; settings: ReturnType<typeof configOf>['settings'] }>()
+    const editCalls: { path: string; body: Record<string, unknown> }[] = []
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) return configOf(TEXT_A)
+      if (path === `projects/${projectB.id}/config`) return configOf(TEXT_B, 2)
+      if (path.endsWith('/edit')) {
+        editCalls.push({ path, body: bodyOf(init) as Record<string, unknown> })
+        if (editCalls.length === 1) return pendingEdit1.promise
+        return { text: TEXT_A.replace('off', 'observe'), settings: configOf('').settings }
+      }
+      throw new Error('unknown path ' + path)
+    })
+    const { result } = renderHook(() => useConfig(), { wrapper })
+    await waitFor(() => expect(result.current.config?.text).toBe(TEXT_A))
+
+    let edit1Done!: () => void
+    let edit2Promise!: Promise<unknown>
+    await act(async () => {
+      void result.current.edit([{ field: 'pre', value: true }]).then(edit1Done)
+      // 第二次编辑在队列中等待第一次完成；入队时用户仍在项目A
+      edit2Promise = result.current.edit([{ field: 'formal', value: true }])
+    })
+    // 等待中的用户切换到了项目B
+    await act(async () => { result.current.selectProject(projectB.id) })
+    await waitFor(() => expect(result.current.config?.text).toBe(TEXT_B))
+
+    await act(async () => {
+      pendingEdit1.resolve({ text: TEXT_A, settings: configOf('').settings })
+      await edit2Promise.catch(() => {})
+    })
+    // 修复前：队列执行时读取 projectIdRef → 编辑请求打到了项目B。
+    // 修复后：切换项目使 generation 变化，队列中的旧编辑在执行前被丢弃 —— 根本不发出。
+    expect(editCalls).toHaveLength(1)
+    // 项目B的草稿不得被项目A的编辑结果污染
+    expect(result.current.draft).toBe(TEXT_B)
+  })
+
+  test('refreshProjects 更新权威项目列表（ProjectsProvider 消费者可见）', async () => {
+    installFetchMock(async (path) => {
+      if (path === 'projects') return [projectA]
+      if (path === `projects/${projectA.id}/config`) return configOf(TEXT_A)
+      throw new Error('unknown path ' + path)
+    })
+    const seen: number[] = []
+    function Counter() {
+      const { projects } = useProjects()
+      seen.push(projects.length)
+      return null
+    }
+    const { result } = renderHook(() => useConfig(), {
+      wrapper: ({ children }) => (
+        <ProjectsProvider><ConfigProvider><Counter />{children}</ConfigProvider></ProjectsProvider>
+      ),
+    })
+    await waitFor(() => expect(result.current.config?.text).toBe(TEXT_A))
+
+    // 服务端新增了项目B；refreshProjects 必须刷新权威列表
+    installFetchMock(async (path) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) return configOf(TEXT_A)
+      throw new Error('unknown path ' + path)
+    })
+    await act(async () => { await result.current.refreshProjects() })
+    // 修复前：ConfigState 本地 setProjects，ProjectsProvider 的权威列表仍是 1 个项目
+    expect(seen.at(-1)).toBe(2)
   })
 })

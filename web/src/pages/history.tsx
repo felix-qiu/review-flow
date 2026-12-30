@@ -273,6 +273,9 @@ export function HistoryPage() {
   const [query, setQuery] = useState('')
   const project = projects.find((p) => p.id === projectId)
   // detail 存 ref：refresh 不再依赖 detail 对象，避免「选中详情 → effect 重跑 → 重复刷新」循环（M7-P1 修复）。
+  // 请求序号：同项目内的并发/乱序请求只有最新一次生效，
+  // A→B→A 快速切换后过期响应也被丢弃（M7-R2 修复）。
+  const reqSeq = useRef(0)
   const detailRef = useRef<TaskDetail | null>(null)
   const projectIdRef = useRef(projectId)
   projectIdRef.current = projectId
@@ -280,46 +283,50 @@ export function HistoryPage() {
   const refresh = useCallback(async () => {
     const id = projectId
     if (!id) return
+    const seq = ++reqSeq.current
     setLoading(true)
     try {
       const rows = await historyApi.list(id)
-      if (projectIdRef.current !== id) return // 项目已切换，丢弃过期响应
+      // 项目已切换或已有更新的请求 —— 丢弃过期响应。
+      if (projectIdRef.current !== id || seq !== reqSeq.current) return
       setTasks(rows)
       // 已选中详情时同步重载，对齐旧版 refreshHistory。
       const current = detailRef.current
       if (current) {
         const fresh = await historyApi.detail(id, current.id)
-        if (projectIdRef.current !== id) return
+        if (projectIdRef.current !== id || seq !== reqSeq.current) return
         detailRef.current = fresh
         setDetail(fresh)
       }
     } catch (e) {
-      if (projectIdRef.current !== id) return
+      if (projectIdRef.current !== id || seq !== reqSeq.current) return
       toast.error(e instanceof Error ? e.message : String(e))
     } finally {
-      if (projectIdRef.current === id) setLoading(false)
+      if (projectIdRef.current === id && seq === reqSeq.current) setLoading(false)
     }
   }, [projectId])
 
   useEffect(() => {
     detailRef.current = null
     setDetail(null)
+    setTasks([]) // 切换项目时清除旧列表，避免旧项目任务残留
     void refresh()
   }, [refresh])
 
   const select = async (id: string) => {
     const pid = projectIdRef.current
     if (!pid) return
+    const seq = ++reqSeq.current
     setLoading(true)
     try {
       const fresh = await historyApi.detail(pid, id)
-      if (projectIdRef.current !== pid) return
+      if (projectIdRef.current !== pid || seq !== reqSeq.current) return
       detailRef.current = fresh
       setDetail(fresh)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
     } finally {
-      if (projectIdRef.current === pid) setLoading(false)
+      if (projectIdRef.current === pid && seq === reqSeq.current) setLoading(false)
     }
   }
 

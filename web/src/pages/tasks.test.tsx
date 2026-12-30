@@ -2,10 +2,10 @@ import { describe, expect, test, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectsProvider } from '../hooks/use-projects'
-import { ConfigProvider } from '../hooks/use-config'
+import { ConfigProvider, useConfig } from '../hooks/use-config'
 import { TasksPage } from '../pages/tasks'
-import { projectA, configOf, taskInfo } from '../test/fixtures'
-import { installFetchMock, bodyOf, flush } from '../test/api-mock'
+import { projectA, projectB, configOf, taskInfo } from '../test/fixtures'
+import { installFetchMock, bodyOf, flush, flushAll } from '../test/api-mock'
 
 const TASK_A = 'c'.repeat(32)
 const TASK_B = 'd'.repeat(32)
@@ -57,5 +57,37 @@ describe('TasksPage 任务覆盖', () => {
       .filter((b: Record<string, unknown>) => b.change)
     expect(calls).toHaveLength(1)
     expect(calls[0].id).toBe(TASK_A)
+  })
+
+  test('切换项目后旧任务卡片不展示，覆盖请求不会跨项目发出', async () => {
+    const overrides: { id: string }[] = []
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) return configOf('{"mode":"off","name":"A"}\n')
+      if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
+      if (path === `projects/${projectA.id}/task`) {
+        const body = bodyOf(init)
+        if (body.change) { overrides.push({ id: String(body.id) }); return { updated: true } }
+        return { ...taskInfo, id: String(body.id) }
+      }
+      throw new Error('unknown path ' + path)
+    })
+    function Switcher() {
+      const { projects, selectProject } = useConfig()
+      return <button onClick={() => selectProject(projects[1].id)}>switch</button>
+    }
+    render(<Providers><TasksPage /><Switcher /></Providers>)
+    const input = screen.getByPlaceholderText('32 位 Task ID')
+    await userEvent.type(input, TASK_A)
+    await userEvent.click(screen.getByRole('button', { name: '查询任务' }))
+    expect(await screen.findByText(TASK_A)).toBeInTheDocument()
+
+    // 切换到项目B：旧项目的任务卡片不得残留
+    await userEvent.click(screen.getByText('switch'))
+    await flushAll()
+    expect(screen.queryByText(TASK_A)).not.toBeInTheDocument()
+
+    // 即使卡片被强制渲染，覆盖也不得把项目A的任务发到项目B的端点
+    expect(overrides).toEqual([])
   })
 })

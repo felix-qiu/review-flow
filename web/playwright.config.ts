@@ -1,10 +1,14 @@
 import { defineConfig } from '@playwright/test'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { makeRunDir } from './src/test/e2e-cleanup'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-const dataDir = process.env.REVIEWFLOW_E2E_DATA || '/tmp/reviewflow-e2e'
+// 每次运行创建独占的临时目录（系统临时目录 + 安全前缀），
+// 绝不清理环境变量或固定路径指向的任意外部目录（M7-R2 修复）。
+const dataDir = makeRunDir()
+process.env.REVIEWFLOW_E2E_DATA = dataDir
 
 export default defineConfig({
   testDir: './e2e',

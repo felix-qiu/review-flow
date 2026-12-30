@@ -1,16 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 // E2E 全部使用临时仓库 / 临时配置 / 临时状态目录，绝不触碰真实 USRemote 项目配置。
-const dataDir = process.env.REVIEWFLOW_E2E_DATA || '/tmp/reviewflow-e2e'
-const engine = process.env.REVIEWFLOW_TEST_ENGINE
-  || join(realpathSync(mkdtempSync(join(tmpdir(), 'unused-'))), 'x')
+// dataDir 由 playwright.config.ts 用 makeRunDir() 创建（本次运行独占）。
+const dataDir = process.env.REVIEWFLOW_E2E_DATA!
+  ?? (() => { throw new Error('REVIEWFLOW_E2E_DATA 未设置（应由 playwright.config 创建）') })()
 
 export default function globalSetup() {
-  rmSync(dataDir, { recursive: true, force: true })
-  // webServer 可能先于 globalSetup 启动：重建服务端数据目录，避免 projects.json 写入 ENOENT。
+  // webServer 可能先于 globalSetup 启动：确保服务端数据目录存在，避免 projects.json 写入 ENOENT。
   mkdirSync(join(dataDir, 'app'), { recursive: true, mode: 0o700 })
   mkdirSync(join(dataDir, 'sandbox'), { recursive: true, mode: 0o700 })
   const sandbox = realpathSync(join(dataDir, 'sandbox'))
@@ -39,5 +37,4 @@ export default function globalSetup() {
 
   process.env.REVIEWFLOW_E2E_TASK_ID = taskId
   process.env.REVIEWFLOW_E2E_SANDBOX = sandbox
-  void engine
 }
