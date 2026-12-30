@@ -329,12 +329,12 @@ function tasks() {
       ${Object.entries(task.stages).map(([role, stage]) => `<div class="row">
         <div><h3>${names[role]}</h3><small>项目配置 ${spec?.[role] ? 'ON' : 'OFF'} · 生效 ${stage.enabled ? 'ON' : 'OFF'}
         · 来源 ${({ task: '任务覆盖', config: '项目配置', default: '引擎默认值' })[stage.source]} · 已使用 ${escape(stage.runs)} 次</small>
-        ${stage.status ? badge(stage.status, stage.status === 'INCOMPLETE' ? 'orange' : '') : ''}
-        ${stage.failure ? badge(stage.failure, 'orange') : ''}</div>
+        ${stage.status ? badge(zh(stage.status), stage.status === 'INCOMPLETE' ? 'orange' : '') : ''}
+        ${stage.failure ? badge(zh(stage.failure), 'orange') : ''}</div>
         <label><span class="sr-only">${names[role]}任务覆盖</span><select data-task-role="${role}">
           ${['inherit', 'on', 'off'].map(value => `<option value="${value}" ${value === stage.override ? 'selected' : ''}>${value.toUpperCase()}</option>`).join('')}
         </select></label></div>`).join('')}
-      <div class="row"><strong>审核阻塞</strong><div class="actions">${task.blockers.map(value => badge(value, 'orange')).join('') ||
+      <div class="row"><strong>审核阻塞</strong><div class="actions">${task.blockers.map(value => badge(zh(value), 'orange')).join('') ||
         '<small>CLI 未报告审核阻塞</small>'}</div></div></section>` : ''}</div>`;
 }
 
@@ -358,9 +358,24 @@ const labels = { id: '编号', role: '阶段', branch: '分支', risk: '风险',
   log: '日志文件名', reason: '原因', execution: '执行编号', finding: 'Finding', choice: '选择', source: '来源',
   mode: '模式', pr: 'PR', owner_review: '负责人复核', attempts: '历次验证日志', result: '结果', enabled: '启用',
   runs: '执行次数', override: '任务覆盖', status: '阶段状态', failure: '异常' };
+const valueLabels = {
+  SKIPPED: '已跳过', PREPARED: '已准备', INCOMPLETE: '未完成', PASS: '通过', LGTM: '认可',
+  BLOCKED: '已阻塞', CANCELLED: '已取消', 'Changes requested': '要求修改', FINDINGS: '有发现',
+  QUOTA_EXHAUSTED: '配额耗尽', RATE_LIMIT: '触发限流', AUTH_FAILED: '鉴权失败', INVALID_API_KEY: 'API Key 无效',
+  CLI_UNAVAILABLE: 'CLI 不可用', MODEL_UNAVAILABLE: '模型不可用', PROVIDER_UNAVAILABLE: '提供商不可用',
+  NETWORK_ERROR: '网络错误', TIMEOUT: '超时', INVALID_RESULT: '结果无效', CONFIG_CHANGED: '配置已变更',
+  CLI_FAILED: 'CLI 执行失败', EMPTY_RESULT: '结果为空', PREFLIGHT_REJECTED: '前置检查被拒绝',
+  INVALID_RESULT_OR_EVIDENCE: '结果或证据无效',
+  REVIEW_REQUIRED: '需要审核', OWNER_REQUIRED: '需要负责人授权', HIGH_RISK_OPEN: '高风险未关闭', VERIFIER_REQUIRED: '需要验证者',
+  candidate: '候选', confirmed: '已确认', false_positive: '误报', fixed: '已修复', verified: '已验证', unresolved: '未解决',
+  P0: 'P0 致命', P1: 'P1 严重', P2: 'P2 一般', P3: 'P3 轻微'
+};
+const zh = value => (value != null && valueLabels[value]) || value;
+const zhList = value => Array.isArray(value) ? value.map(zh).join('、') : zh(value);
+const time = value => { const d = new Date(value); return isNaN(d) ? value : d.toLocaleString('zh-CN', { hour12: false }); };
 function metadata(obj) {
   return Object.entries(obj || {}).filter(([,v]) => v != null && v !== '' && (!Array.isArray(v) || v.length))
-    .map(([k,v]) => `<div><small>${escape(labels[k] || k)}</small> ${escape(Array.isArray(v) ? v.join(' · ') : v)}</div>`).join('');
+    .map(([k,v]) => `<div><small>${escape(labels[k] || k)}</small> ${escape(Array.isArray(v) ? v.map(zh).join(' · ') : zh(v))}</div>`).join('');
 }
 function historyPage() {
   const { tasks, detail: t } = historyView;
@@ -369,34 +384,34 @@ function historyPage() {
     ${button('history-refresh','刷新')}</form>`;
   const index = section('项目任务', query + (tasks.map(row => `<div class="row"><div>
     ${button('history-select', row.id, '', '', `data-id="${escape(row.id)}"`)}
-    <small>PR ${escape(row.pr ?? '—')} · ${escape(row.risk)} · 审核 ${escape(row.rounds)} 次 · 开放 Finding ${escape(row.openFindings)} · ${escape(row.updatedAt)}</small></div>
-    ${badge(row.latestError || row.stages.formal.status || row.stages.pre.status || '暂无审核')}</div>`).join('') || '<p>暂无可读取的任务。</p>'));
+    <small>PR ${escape(row.pr ?? '—')} · ${escape(row.risk)} · 审核 ${escape(row.rounds)} 次 · 开放 Finding ${escape(row.openFindings)} · ${escape(time(row.updatedAt))}</small></div>
+    ${badge(zh(row.latestError || row.stages.formal.status || row.stages.pre.status || '暂无审核'))}</div>`).join('') || '<p>暂无可读取的任务。</p>'));
   if (!t) return index;
   const filter = (key, title, options) => `<label>${title}<select data-history-filter="${key}">${['',...options].map(v =>
-    `<option value="${escape(v)}" ${historyView[key] === v ? 'selected' : ''}>${escape(v || '全部')}</option>`).join('')}</select></label>`;
+    `<option value="${escape(v)}" ${historyView[key] === v ? 'selected' : ''}>${escape(v ? zh(v) : '全部')}</option>`).join('')}</select></label>`;
   const findings = t.reviews.flatMap(r => r.findings).filter(f => (!historyView.severity || f.severity === historyView.severity) &&
     (!historyView.state || f.state === historyView.state));
   const commits = r => ['head','base','previous'].filter(k => r[k]).map(k =>
     `<code title="${escape(r[k])}">${k} ${escape(r[k].slice(0,10))}</code>`).join(' · ');
   return index + section('任务概览', `<h3>${escape(t.id)}</h3>${metadata({ pr:t.pr, risk:t.risk, ...t.selection })}
-    <p>阻塞条件 · ${escape(t.blockers.join('、') || '无')}</p>${t.halt ? badge(t.halt,'orange') : ''}
+    <p>阻塞条件 · ${escape(t.blockers.map(zh).join('、') || '无')}</p>${t.halt ? badge(zh(t.halt),'orange') : ''}
     ${t.handoff ? '<h3>负责人交接</h3>' + metadata(t.handoff) : ''}
     ${Object.entries(t.stages).map(([role,s]) => `<details><summary>${escape(names[role])}</summary>${metadata(s)}</details>`).join('')}`) +
     section('审核执行记录', t.reviews.map(r => `<article><h3>${escape(names[r.role] || r.role)} · ${escape(r.id)}</h3>
-      <p>历史结果（status） ${badge(r.status || '未记录')}　当前快照有效性（current_status） ${badge(r.current_status || '未记录')}</p>
+      <p>历史结果 ${badge(zh(r.status) || '未记录')}　当前快照有效性 ${badge(zh(r.current_status) || '未记录')}</p>
       ${commits(r)}${metadata({branch:r.branch,risk:r.risk,focus:r.focus,imported:r.imported,...r.attempt})}
-      ${r.last_failure ? badge(r.last_failure,'orange') : ''}${r.continuation ? '<h4>继续审核授权</h4>'+metadata(r.continuation) : ''}
+      ${r.last_failure ? badge(zh(r.last_failure),'orange') : ''}${r.continuation ? '<h4>继续审核授权</h4>'+metadata(r.continuation) : ''}
       ${r.checks.map(c => typeof c === 'object' ? metadata(c) : escape(c)).join(' ')}</article>`).join('')) +
     section('Finding', '<div class="actions">'+ filter('severity','严重级别',['P0','P1','P2','P3']) +
       filter('state','状态',['candidate','confirmed','false_positive','fixed','verified','unresolved'])+'</div>' +
       (findings.map(({id,severity,state,path,start,end,layer,disputed,recheckRequired,history,...rest}) =>
-        `<details><summary>${badge(severity)} ${escape(state)} · ${escape(path)}:${escape(start)}-${escape(end)} · ${escape(layer || 'worktree')}
+        `<details><summary>${badge(zh(severity))} ${escape(zh(state))} · ${escape(path)}:${escape(start)}-${escape(end)} · ${escape(layer || 'worktree')}
         ${disputed ? badge('有争议','orange') : ''}${recheckRequired ? badge('需复核','orange') : ''}</summary>
         ${metadata({id,...rest})}<h4>状态迁移历史</h4>${history.map(h => '<article>'+metadata(h)+'</article>').join('') || '暂无记录'}</details>`).join('') || '<p>无匹配 Finding</p>')) +
     section('修复轮次',t.fixes.map((f,i) => `<article><h3>第 ${i+1} 轮</h3>${metadata(f)}</article>`).join('')) +
     section('验证摘要',t.verifications.map(v => '<article>'+metadata(v)+'</article>').join('')) +
-    section('事件与异常',t.events.map(({time,action,error,delivery,...rest}) => `<article><small>${escape(time)}</small><h3>${escape(action)}</h3>
-      ${error ? badge(error,'orange') : ''}${delivery ? badge('delivery='+delivery,'orange') : ''}
+    section('事件与异常',t.events.map(({time: at,action,error,delivery,...rest}) => `<article><small>${escape(time(at))}</small><h3>${escape(action)}</h3>
+      ${error ? badge(zh(error),'orange') : ''}${delivery ? badge('delivery='+delivery,'orange') : ''}
       ${delivery === 'unknown' ? '<p>送达状态未知，请由负责人核实；不会自动重发。</p>' : ''}${metadata(rest)}</article>`).join(''));
 }
 
