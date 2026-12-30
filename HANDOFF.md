@@ -62,3 +62,10 @@
 2. 用户验收 FlowPreview 新样式与主题切换
 3. 端到端过一遍：改开关 → 配置页预览差异 → 保存 → 备份恢复
 4. 如需流程图形态，引入 `@xyflow/react` 重做 FlowPreview
+
+## 2026-12-30 追加：AI review 修复完成
+- 独立 reviewer 会话审查了 feat/shadcn-ui-refactor，结论原为「需修改」。
+- P1 全部修复（3126bdb）：草稿丢失保护（protect 确认框 + effect 依赖收敛）、CRLF 归一化、beforeunload、history 详情补齐（fixes/verifications/handoff/continuation/checks/finding history/delivery）、tasks 无配置提示。
+- P2 全部修复（f8156a1）：401 重试、JSON 容错、去双重断言、去重复 toast、添加项目跳转、0 次可派发徽标、history 刷新重载详情、roles 候选耗尽禁用、表单页未保存草稿标注、删除 placeholder.tsx。
+- 验证：tsc ✓、build ✓（最大 chunk 266KB）、tests 6 pass 0 fail、服务运行中。
+- 剩余：仅人工浏览器验收（FlowPreview 样式、⌘K、主题切换）。
