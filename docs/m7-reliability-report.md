@@ -143,11 +143,24 @@ E2E 覆盖：项目切换（配置页跟随）、任务覆盖（经真实 CLI `s
 
 | 门禁 | 结果 |
 |------|------|
-| Vitest（19 例 = 前两轮 16 + R3 新增 3） | **PASS** 19/19 |
+| Vitest（21 例 = 前两轮 16 + R3 3 + 边界 2） | **PASS** 21/21 |
 | tsc -b / vite build / oxlint | **PASS** / **PASS** / 0 error（既有 warning 不变） |
 | 服务端测试 | **PASS** 6 / **SKIPPED** 1（需引擎 env，已单独执行） |
 | 真实引擎集成测试（pin `5ba656cd…` 匹配） | **PASS** 1/1 |
 | Playwright E2E（真实引擎，独占临时目录） | **PASS** 6/6 |
+
+### 7.7b R3-01 边界核实（Owner 指定，HEAD 4861c28 → 本轮）
+
+Owner 指出：`reload(diff.projectId)` 的 generation 在**保存响应返回后**才捕获（`genAtStart = loadSeq.current`），而非原始保存事务的 `diff.generation`。核实两项边界：
+
+| 场景 | 结论 | 证据 |
+|------|------|------|
+| A 保存延迟期间 A→B→A 并重新编辑，旧保存响应返回 | **成立 P1** | reload 以响应返回时刻的 generation（=3）为基线，守卫 `loadSeq.current !== genAtStart` 通过 → `loadConfig(A)` 清空重新编辑的草稿 |
+| 同一项目保存期间产生新草稿，被旧保存回调覆盖 | **成立 P1** | 同项目无 intervening load，generation 相等 → reload 无条件执行 → 保存期间的新编辑被静默重置为文件内容 |
+
+最小修复：`reload(id?, tx?: { generation?, expectDraft? })` —— confirm 传入保存事务的原始身份 `{ generation: diff.generation, expectDraft: draft }`（confirm 时草稿快照）。守卫增加：`draftRef.current !== tx.expectDraft` 则跳过。语义：保存响应返回前用户已切换、重载或再编辑，一律跳过 reload，不静默丢弃。
+
+回归（先红后绿，已实测基线回退 → 2 例 FAIL）：「A→B→A 后旧保存响应返回，不得清空重新编辑的草稿」「同一项目保存期间产生的新编辑不得被保存回调的 reload 覆盖」。
 
 ### 7.8 R3 独立复审闭环（fresh-context Agent，HEAD 40ff0c2）
 

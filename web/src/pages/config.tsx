@@ -74,8 +74,9 @@ export function ConfigPage() {
         await configApi.save(active.id, { revision: diff.revision, binding: diff.binding, text: diff.text ?? '' })
       }
       setDiff(null)
-      // 事务化 reload：绑定本次保存的项目；期间用户已切换则不清空新项目草稿（M7-R3 修复）。
-      await reload(diff.projectId)
+      // 事务化 reload：绑定本次保存事务的 {项目, generation, 草稿基线}；
+      // 响应返回前用户已切换/重载/再编辑 —— 跳过，不得静默丢弃（M7-R3 及边界修复）。
+      await reload(diff.projectId, { generation: diff.generation, expectDraft: draft })
       toast.success(diff.backup ? '已恢复配置，并备份恢复前的版本。' : '已写入实际配置文件，原版本已备份。')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))

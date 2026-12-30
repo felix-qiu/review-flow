@@ -172,4 +172,77 @@ describe('ConfigPage 保存一致性', () => {
     await flushAll()
     expect(screen.getByRole('textbox', { name: '配置文件内容' })).toHaveValue(draftB)
   })
+
+  test('A→B→A 后旧保存响应返回，不得清空重新编辑的草稿', async () => {
+    const pendingSave = deferred<Record<string, never>>()
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA, projectB]
+      if (path === `projects/${projectA.id}/config`) {
+        if (init?.method === 'POST') return pendingSave.promise
+        return configOf(TEXT)
+      }
+      if (path === `projects/${projectB.id}/config`) return configOf('{"mode":"off","name":"B"}\n', 2)
+      if (path === `projects/${projectA.id}/diff`) return { patch: '- old\n+ new' }
+      throw new Error('unknown path ' + path)
+    })
+    function Switcher() {
+      const { projects, selectProject } = useConfig()
+      return (
+        <>
+          <button onClick={() => selectProject(projects[1].id)}>to-b</button>
+          <button onClick={() => selectProject(projects[0].id)}>to-a</button>
+        </>
+      )
+    }
+    render(<Providers><ConfigPage /><Switcher /></Providers>)
+    const textareaA = await screen.findByRole('textbox', { name: '配置文件内容' })
+    await userEvent.type(textareaA, 'draft-A')
+
+    await userEvent.click(screen.getByRole('button', { name: '预览并保存' }))
+    await userEvent.click(await screen.findByRole('button', { name: '确认保存' }))
+
+    // 保存在途：关闭对话框，A→B→A，回到A后重新编辑
+    await userEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByText('to-b'))
+    fireEvent.click(screen.getByText('to-a'))
+    const textareaAgain = await screen.findByRole('textbox', { name: '配置文件内容' })
+    await userEvent.type(textareaAgain, '-reedited')
+    const reedited = TEXT + '-reedited'
+
+    // 旧保存响应此刻才返回 —— 不得清空重新编辑的草稿
+    await act(async () => { pendingSave.resolve({}) })
+    await flushAll()
+    // 修复前：reload 以响应返回时刻的 generation 为基线（而非 diff.generation）→ 守卫通过 → 清空
+    expect(screen.getByRole('textbox', { name: '配置文件内容' })).toHaveValue(reedited)
+  })
+
+  test('同一项目保存期间产生的新编辑不得被保存回调的 reload 覆盖', async () => {
+    const pendingSave = deferred<Record<string, never>>()
+    installFetchMock(async (path, init) => {
+      if (path === 'projects') return [projectA]
+      if (path === `projects/${projectA.id}/config`) {
+        if (init?.method === 'POST') return pendingSave.promise
+        return configOf(TEXT)
+      }
+      if (path === `projects/${projectA.id}/diff`) return { patch: '- old\n+ new' }
+      throw new Error('unknown path ' + path)
+    })
+    render(<Providers><ConfigPage /></Providers>)
+    const textarea = await screen.findByRole('textbox', { name: '配置文件内容' })
+    await userEvent.type(textarea, 'draft-A')
+
+    await userEvent.click(screen.getByRole('button', { name: '预览并保存' }))
+    await userEvent.click(await screen.findByRole('button', { name: '确认保存' }))
+
+    // 保存在途：关闭对话框，继续在同一项目上编辑
+    await userEvent.click(screen.getByRole('button', { name: '取消' }))
+    await userEvent.type(screen.getByRole('textbox', { name: '配置文件内容' }), '-more')
+    const withMore = TEXT + 'draft-A-more'
+
+    // 保存响应返回 —— reload 不得丢弃保存期间的新编辑
+    await act(async () => { pendingSave.resolve({}) })
+    await flushAll()
+    // 修复前：reload 无条件执行 → 草稿被重置为已保存的文件内容，新编辑静默丢失
+    expect(screen.getByRole('textbox', { name: '配置文件内容' })).toHaveValue(withMore)
+  })
 })

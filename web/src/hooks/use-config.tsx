@@ -17,8 +17,8 @@ type ConfigContextValue = {
   setDraft: (text: string) => void
   dirty: boolean
   loading: boolean
-  /** 事务化 reload：可绑定发起时的项目 id；等待期间切换项目/重载则跳过。 */
-  reload: (id?: string) => Promise<void>
+  /** 事务化 reload：可绑定发起时的项目 id、generation 与草稿基线；等待期间切换/重载/再编辑则跳过。 */
+  reload: (id?: string, tx?: { generation?: number; expectDraft?: string }) => Promise<void>
   edit: (changes: { field: string; value: unknown }[]) => Promise<void>
   refreshProjects: () => Promise<void>
   /** 配置加载世代：每次 loadConfig 递增，用于预览/确认事务绑定。 */
@@ -116,13 +116,14 @@ function ConfigState({ children }: { children: React.ReactNode }) {
     else action()
   }, [config, draft])
 
-  const reload = useCallback(async (id?: string) => {
-    // 事务化 reload：绑定发起时的项目与 generation；
-    // 等待期间用户切换项目或发生过重新加载 —— 不得清空新项目的未保存草稿（M7-R3 修复）。
+  const reload = useCallback(async (id?: string, tx?: { generation?: number; expectDraft?: string }) => {
+    // 事务化 reload：绑定发起时的项目、generation 与草稿基线；
+    // 等待期间用户切换项目、发生过重新加载或又编辑了草稿 —— 一律跳过，不得静默丢弃（M7-R3/R3-边界修复）。
     const target = id ?? projectIdRef.current
-    const genAtStart = loadSeq.current
+    const genAtStart = tx?.generation ?? loadSeq.current
     await refreshProjectsList()
     if (projectIdRef.current !== target || loadSeq.current !== genAtStart) return
+    if (tx?.expectDraft !== undefined && draftRef.current !== tx.expectDraft) return
     await loadConfig(target)
   }, [refreshProjectsList, loadConfig])
 
