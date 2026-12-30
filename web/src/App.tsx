@@ -29,10 +29,16 @@ const pages: Record<string, { title: string; description: string }> = {
 }
 
 function useTheme() {
-  const [theme, setTheme] = useState(() => localStorage.getItem('rf-theme') ?? 'light')
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('rf-theme')
+      ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    document.documentElement.classList.toggle('dark', saved === 'dark')
+    return saved
+  })
   const toggleTheme = () => {
     document.documentElement.classList.add('theme-transition')
     const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.classList.toggle('dark', next === 'dark')
     setTheme(next)
     localStorage.setItem('rf-theme', next)
     window.setTimeout(() => document.documentElement.classList.remove('theme-transition'), 350)

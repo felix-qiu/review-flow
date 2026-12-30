@@ -2,8 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { compatibilityLabels, toolNames } from '@/hooks/use-config'
 import type { ProjectDetail } from '@/lib/api'
 import {
-  GitPullRequestArrow, GitBranch, ShieldCheck, UserRoundCheck,
-  BotMessageSquare, CheckCircle2, CircleSlash, Hammer, ListChecks,
+  ArrowDown,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -54,12 +53,12 @@ export function ProjectDetails({ entry }: { entry: ProjectDetail }) {
 }
 
 type Stage = {
-  icon: React.ComponentType<{ className?: string }>
   title: string
   detail: string
   meta?: string
   enabled?: boolean
   review?: boolean
+  final?: boolean
 }
 
 export function FlowPreview({ spec, example = false }: {
@@ -69,21 +68,22 @@ export function FlowPreview({ spec, example = false }: {
   const roleText = (role: string) =>
     spec.roles[role]?.map((tool) => toolNames[tool]).join(' → ') || '未配置候选工具'
   const stages: Stage[] = [
-    { icon: Hammer, title: '开发与快速验证', detail: 'Developer 开发并执行本地快速验证' },
+    { title: 'Developer 开发', detail: '开发并执行本地快速验证' },
     {
-      icon: BotMessageSquare, title: toolNames.pre, detail: roleText('pre'), review: true,
+      title: toolNames.pre, detail: roleText('pre'), review: true,
       enabled: spec.pre,
       meta: spec.pre ? `${spec.preRuns} 次审核 · ${spec.fixRounds} 轮修复` : undefined,
     },
-    { icon: GitBranch, title: '全量验证与 Draft PR', detail: '本地全量验证 → Commit → Push → Draft PR' },
+    { title: '本地全量验证', detail: '按风险等级执行仓库现有验证' },
+    { title: 'Commit → Push → Draft PR', detail: '推送并创建 Draft PR' },
     {
-      icon: ShieldCheck, title: toolNames.formal, detail: roleText('formal'), review: true,
+      title: toolNames.formal, detail: roleText('formal'), review: true,
       enabled: spec.formal,
       meta: spec.formal ? `软上限 ${spec.formalRounds} 轮` : undefined,
     },
-    { icon: UserRoundCheck, title: '必要的 Verifier', detail: roleText('verifier') },
-    { icon: ListChecks, title: 'CI 与 Quality Gate', detail: 'CI 可与独立审核并行执行' },
-    { icon: GitPullRequestArrow, title: 'Owner 审批与合并', detail: '满足仓库现有门禁后进入审批与合并' },
+    { title: '必要的 Verifier', detail: '按风险及缺陷执行独立核实' },
+    { title: 'CI → Quality Gate', detail: 'CI 可与独立审核并行执行' },
+    { title: 'Owner 人工审批', detail: '须满足调整后的审核豁免规则，才能合并。', final: true },
   ]
   return (
     <div>
@@ -94,47 +94,41 @@ export function FlowPreview({ spec, example = false }: {
         </div>
         <Badge variant={example ? 'outline' : 'secondary'}>{example ? '默认示例' : '流程模拟'}</Badge>
       </div>
-      <ol className="relative">
-        {/* 连接线：贯穿整个时间轴 */}
-        <span aria-hidden className="absolute top-3 bottom-3 left-[15px] w-px bg-border" />
-        {stages.map((stage, i) => {
-          const on = stage.enabled === true
-          const off = stage.enabled === false
-          const Icon = off ? CircleSlash : on ? CheckCircle2 : stage.icon
-          return (
-            <li key={i} className="relative flex gap-3 pb-5 last:pb-0">
-              <span
-                className={cn(
-                  'z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2 bg-background',
-                  on && 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/30',
-                  off && 'border-dashed border-muted-foreground/40 text-muted-foreground/60',
-                  !on && !off && 'border-border text-muted-foreground',
-                )}
-              >
-                <Icon className="size-4" />
-              </span>
-              <div className={cn('flex min-w-0 flex-1 items-start justify-between gap-2 pt-1', off && 'opacity-60')}>
-                <div className="min-w-0">
-                  <div className={cn('text-sm font-medium', off && 'line-through decoration-muted-foreground/40')}>
-                    {stage.title}
+      <div className="rounded-xl bg-zinc-950 px-6 py-8 text-zinc-100 shadow-inner">
+        <ol className="mx-auto max-w-md">
+          {stages.map((stage, i) => {
+            const off = stage.enabled === false
+            return (
+              <li key={i}>
+                {i > 0 && (
+                  <div aria-hidden className="flex justify-center py-2.5 text-zinc-600">
+                    <ArrowDown className={cn('size-4', off && 'opacity-50')} />
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">{stage.detail}</div>
-                  {stage.meta && (
-                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                )}
+                <div className={cn('text-center', off && 'opacity-40')}>
+                  <div
+                    className={cn(
+                      'text-[15px] font-medium',
+                      off ? 'text-zinc-500 line-through decoration-zinc-600' : 'text-zinc-50',
+                      stage.final && 'text-base font-semibold',
+                    )}
+                  >
+                    {off ? `跳过 ${stage.title}` : stage.title}
+                  </div>
+                  <div className={cn('mt-1 text-xs', off ? 'text-zinc-600' : 'text-zinc-400')}>
+                    {stage.detail}
+                  </div>
+                  {stage.meta && !off && (
+                    <div className="mt-1.5 inline-flex items-center rounded-md bg-zinc-800/80 px-2 py-0.5 text-[11px] text-zinc-400">
                       {stage.meta}
                     </div>
                   )}
                 </div>
-                {stage.review && (
-                  <Badge variant={on ? 'default' : 'outline'} className="shrink-0">
-                    {on ? '执行' : '跳过'}
-                  </Badge>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
     </div>
   )
 }
