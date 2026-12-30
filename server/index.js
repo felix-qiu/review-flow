@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,40 @@ const publicFiles = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/mark.svg', ['mark.svg', 'image/svg+xml']],
 ]);
+const distRoot = join(app, 'web', 'dist');
+const distIndex = join(distRoot, 'index.html');
+const assetTypes = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon' };
+function serveDist(req, res, path) {
+  if (!existsSync(distIndex)) return false;
+  // Legacy UI stays reachable under /legacy/.
+  if (path.startsWith('/legacy/')) {
+    const legacyPath = join(app, 'public', path.replace('/legacy/', '') || 'index.html');
+    const legacyResolved = resolve(legacyPath);
+    if (legacyResolved.startsWith(join(app, 'public')) && existsSync(legacyResolved) && statSync(legacyResolved).isFile()) {
+      res.writeHead(200, { 'Content-Type': assetTypes[extname(legacyResolved)] ?? 'application/octet-stream' });
+      res.end(readFileSync(legacyResolved));
+      return true;
+    }
+    return false;
+  }
+  const relative = path === '/' ? '' : path.replace(/^\/+/, '');
+  const target = join(distRoot, relative || 'index.html');
+  const resolved = resolve(target);
+  if (resolved.startsWith(distRoot) && existsSync(resolved) && statSync(resolved).isFile()) {
+    res.writeHead(200, { 'Content-Type': assetTypes[extname(resolved)] ?? 'application/octet-stream' });
+    res.end(readFileSync(resolved));
+    return true;
+  }
+  // SPA fallback: serve index.html for client-side routes.
+  if (!relative.includes('.') || relative.startsWith('assets/')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(readFileSync(distIndex));
+    return true;
+  }
+  return false;
+}
 
 function projects() {
   return existsSync(indexPath) ? JSON.parse(textOf(read(indexPath).bytes)) : [];
@@ -267,6 +301,7 @@ const server = createServer(async (req, res) => {
     if (req.headers.origin && req.headers.origin !== origin) fail('跨站请求被拒绝。', 403);
     if (req.headers['sec-fetch-site'] === 'cross-site') fail('跨站请求被拒绝。', 403);
     const path = new URL(req.url, origin).pathname;
+    if (req.method === 'GET' && path !== '/api/session' && !path.startsWith('/api/') && serveDist(req, res, path)) return;
     if (req.method === 'GET' && publicFiles.has(path)) {
       const [filename, type] = publicFiles.get(path);
       const bytes = read(join(app, 'public', filename), 1024 * 1024).bytes;

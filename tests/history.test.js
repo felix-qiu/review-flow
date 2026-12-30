@@ -41,7 +41,7 @@ test('history renderer escapes findings and distinguishes outcomes and unknown d
     'historyView.detail = detail; return historyPage(); })()', {
     document:{querySelector:() => null}, localStorage:{getItem:() => null}, detail:historyDetail(fixture),
   });
-  for (const value of ['历史结果（status）','当前快照有效性（current_status）','LGTM','INCOMPLETE','delivery=unknown','不会自动重发','INVALID_API_KEY','&lt;script&gt;',log]) {
+  for (const value of ['历史结果','当前快照有效性','认可','未完成','delivery=unknown','不会自动重发','API Key 无效','结果为空','&lt;script&gt;',log]) {
     assert.ok(html.includes(value),value);
   }
   assert.doesNotMatch(html, /<script>/);

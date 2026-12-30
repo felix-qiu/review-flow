@@ -3,3 +3,5 @@ node_modules/
 .env*
 *.packet
 .review-flow/
+web/node_modules
+web/dist
