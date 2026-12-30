@@ -6,6 +6,8 @@ import {
 } from '@/components/ui/breadcrumb'
 import { AppSidebar } from '@/components/app-sidebar'
 import { Header } from '@/components/header'
+import { PageTransition } from '@/components/page-transition'
+import { CommandPalette } from '@/components/command-palette'
 import { useProjects } from '@/hooks/use-projects'
 
 export function ThemeToggleSync({ theme }: { theme: string }) {
@@ -19,9 +21,11 @@ export function Layout({ page, children }: { page: { title: string; description:
   const { projects, projectId, select } = useProjects()
   const [theme, setTheme] = useState(() => localStorage.getItem('rf-theme') ?? 'light')
   const toggleTheme = () => {
+    document.documentElement.classList.add('theme-transition')
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
     localStorage.setItem('rf-theme', next)
+    window.setTimeout(() => document.documentElement.classList.remove('theme-transition'), 350)
   }
   return (
     <SidebarProvider>
@@ -48,14 +52,17 @@ export function Layout({ page, children }: { page: { title: string; description:
             <span className="hidden text-xs text-muted-foreground md:inline">{page.description}</span>
           </div>
         </Header>
-        <div className="flex-1 space-y-4 p-4 md:p-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
-            <p className="text-sm text-muted-foreground">{page.description}</p>
-          </div>
-          {children}
+        <div className="flex-1 p-4 md:p-6">
+          <PageTransition>
+            <div className="mb-4">
+              <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+              <p className="text-sm text-muted-foreground">{page.description}</p>
+            </div>
+            {children}
+          </PageTransition>
         </div>
       </main>
+      <CommandPalette />
     </SidebarProvider>
   )
 }

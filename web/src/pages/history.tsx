@@ -16,6 +16,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { historyApi, type Finding, type TaskDetail, type TaskRow } from '@/lib/api'
 import { formatTime, statusTone, zh } from '@/lib/labels'
+import { PulseDot } from '@/components/pulse-dot'
 import { useProjects } from '@/hooks/use-projects'
 
 const severityFilters = ['P0', 'P1', 'P2', 'P3'] as const
@@ -272,6 +273,9 @@ export function HistoryPage() {
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatTime(row.updatedAt)}</TableCell>
                     <TableCell className="text-right">
                       <Badge variant={statusTone(row.latestError ?? row.stages.formal?.status ?? row.stages.pre?.status)}>
+                        {statusTone(row.latestError ?? row.stages.formal?.status ?? row.stages.pre?.status) === 'destructive' && (
+                          <PulseDot className="bg-current" />
+                        )}
                         {zh(row.latestError ?? row.stages.formal?.status ?? row.stages.pre?.status ?? '暂无审核')}
                       </Badge>
                     </TableCell>

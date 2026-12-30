@@ -128,3 +128,20 @@
     @apply font-sans;
     }
 }
+/* ---- ReviewFlow custom effects ---- */
+
+/* Smooth theme transition */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease !important;
+}
+
+/* Table row hover polish */
+[data-slot="table-body"] [data-slot="table-row"] {
+  transition: background-color 150ms ease;
+}
+[data-slot="table-body"] [data-slot="table-row"].cursor-pointer:active {
+  background-color: var(--accent);
+}
