@@ -12,7 +12,7 @@ import { useConfig } from '@/hooks/use-config'
 
 export function ConfigPage() {
   const { active, config, draft, setDraft, dirty, reload, protect } = useConfig()
-  const [diff, setDiff] = useState<{ title: string; patch: string; backup?: string } | null>(null)
+  const [diff, setDiff] = useState<{ title: string; patch: string; text?: string; backup?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
 
@@ -37,7 +37,9 @@ export function ConfigPage() {
       setDiff({
         title: backupId ? '预览恢复' : '保存前检查差异',
         patch: result.patch,
-        backup: backupId,
+        // 快照预览时的草稿：确认保存必须与用户看到的差异一致，
+        // 预览打开期间的继续编辑不进入本次保存（M7 修复）。
+        ...(backupId ? { backup: backupId } : { text: draft }),
       })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
@@ -53,7 +55,7 @@ export function ConfigPage() {
       if (diff.backup) {
         await configApi.restore(active.id, { revision: config.revision, binding: config.binding, backup: diff.backup })
       } else {
-        await configApi.save(active.id, { revision: config.revision, binding: config.binding, text: draft })
+        await configApi.save(active.id, { revision: config.revision, binding: config.binding, text: diff.text ?? '' })
       }
       setDiff(null)
       await reload()

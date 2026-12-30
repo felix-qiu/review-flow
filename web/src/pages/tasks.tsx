@@ -39,15 +39,17 @@ export function TasksPage() {
       toast.error('当前项目配置不可用，请先在「项目管理」完成配置绑定。')
       return
     }
+    // 覆盖必须作用于已查询出的任务本身；输入框内容可能已被改成其它 ID（M7-P1 修复）。
+    if (!task) return
     if (dirty) { toast.error('请先处理项目配置草稿，再更新任务覆盖。'); return }
     setBusy(true)
     try {
       await taskApi.override(active.id, {
-        revision: config.revision, binding: config.binding, id: taskId,
+        revision: config.revision, binding: config.binding, id: task.id,
         change: { role, choice },
       })
       toast.success('任务覆盖已通过审核 CLI 更新。')
-      await query(taskId)
+      await query(task.id)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
     } finally {
