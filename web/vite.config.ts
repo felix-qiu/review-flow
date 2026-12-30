@@ -18,5 +18,16 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rolldownOptions: {
+      output: {
+        advancedChunks: {
+          groups: [
+            { name: 'react-vendor', test: /node_modules\/(react|react-dom|scheduler)/ },
+            { name: 'radix', test: /node_modules\/@radix-ui\// },
+            { name: 'charts', test: /node_modules\/recharts\// },
+          ],
+        },
+      },
+    },
   },
 })
