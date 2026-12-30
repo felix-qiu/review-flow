@@ -1,6 +1,11 @@
 import { Badge } from '@/components/ui/badge'
 import { compatibilityLabels, toolNames } from '@/hooks/use-config'
 import type { ProjectDetail } from '@/lib/api'
+import {
+  GitPullRequestArrow, GitBranch, ShieldCheck, UserRoundCheck,
+  BotMessageSquare, CheckCircle2, CircleSlash, Hammer, ListChecks,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 export function compatibilityBadge(value: string | undefined) {
   const info = compatibilityLabels[value ?? ''] ?? { label: value ?? '未知', tone: 'secondary' as const }
@@ -48,47 +53,87 @@ export function ProjectDetails({ entry }: { entry: ProjectDetail }) {
   )
 }
 
+type Stage = {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  detail: string
+  meta?: string
+  enabled?: boolean
+  review?: boolean
+}
+
 export function FlowPreview({ spec, example = false }: {
   spec: { pre: boolean; formal: boolean; preRuns: number; fixRounds: number; formalRounds: number; roles: Record<string, string[]> }
   example?: boolean
 }) {
   const roleText = (role: string) =>
     spec.roles[role]?.map((tool) => toolNames[tool]).join(' → ') || '未配置候选工具'
-  const stages: { icon: string; title: string; detail: string; enabled?: boolean }[] = [
-    { icon: 'code', title: '开发与快速验证', detail: 'Developer 开发并执行本地快速验证' },
-    { icon: 'shield', title: toolNames.pre, detail: spec.pre ? `${roleText('pre')} · 最多 ${spec.preRuns} 次审核，${spec.fixRounds} 轮修复` : '按配置跳过本阶段', enabled: spec.pre },
-    { icon: 'tasks', title: '全量验证与 Draft PR', detail: '本地全量验证 → Commit → Push → Draft PR' },
-    { icon: 'shield', title: toolNames.formal, detail: spec.formal ? `${roleText('formal')} · 软上限 ${spec.formalRounds} 轮` : '按配置跳过本阶段', enabled: spec.formal },
-    { icon: 'roles', title: '必要的 Verifier', detail: roleText('verifier') },
-    { icon: 'flow', title: 'CI 与 Quality Gate', detail: 'CI 可与独立审核并行执行' },
-    { icon: 'shield', title: 'Owner 审批与合并', detail: '满足仓库现有门禁后进入审批与合并' },
+  const stages: Stage[] = [
+    { icon: Hammer, title: '开发与快速验证', detail: 'Developer 开发并执行本地快速验证' },
+    {
+      icon: BotMessageSquare, title: toolNames.pre, detail: roleText('pre'), review: true,
+      enabled: spec.pre,
+      meta: spec.pre ? `${spec.preRuns} 次审核 · ${spec.fixRounds} 轮修复` : undefined,
+    },
+    { icon: GitBranch, title: '全量验证与 Draft PR', detail: '本地全量验证 → Commit → Push → Draft PR' },
+    {
+      icon: ShieldCheck, title: toolNames.formal, detail: roleText('formal'), review: true,
+      enabled: spec.formal,
+      meta: spec.formal ? `软上限 ${spec.formalRounds} 轮` : undefined,
+    },
+    { icon: UserRoundCheck, title: '必要的 Verifier', detail: roleText('verifier') },
+    { icon: ListChecks, title: 'CI 与 Quality Gate', detail: 'CI 可与独立审核并行执行' },
+    { icon: GitPullRequestArrow, title: 'Owner 审批与合并', detail: '满足仓库现有门禁后进入审批与合并' },
   ]
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="font-semibold">流程预览</h2>
           <p className="text-xs text-muted-foreground">仅展示流程依赖和候选工具</p>
         </div>
         <Badge variant={example ? 'outline' : 'secondary'}>{example ? '默认示例' : '流程模拟'}</Badge>
       </div>
-      <ol className="space-y-3">
-        {stages.map((stage, i) => (
-          <li key={i} className="flex items-start gap-3">
-            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border text-muted-foreground data-[on=true]:border-primary data-[on=true]:bg-primary data-[on=true]:text-primary-foreground" data-on={stage.enabled === true}>
-              {stage.enabled === true ? '✓' : i + 1}
-            </span>
-            <div className="flex-1">
-              <div className="text-sm font-medium">{stage.title}</div>
-              <div className="text-xs text-muted-foreground">{stage.detail}</div>
-            </div>
-            {stage.enabled !== undefined && (
-              <Badge variant={stage.enabled ? 'secondary' : 'outline'}>
-                {stage.enabled ? (stage.title === toolNames.pre && spec.preRuns === 0 ? '0 次可派发' : '执行') : '跳过'}
-              </Badge>
-            )}
-          </li>
-        ))}
+      <ol className="relative">
+        {/* 连接线：贯穿整个时间轴 */}
+        <span aria-hidden className="absolute top-3 bottom-3 left-[15px] w-px bg-border" />
+        {stages.map((stage, i) => {
+          const on = stage.enabled === true
+          const off = stage.enabled === false
+          const Icon = off ? CircleSlash : on ? CheckCircle2 : stage.icon
+          return (
+            <li key={i} className="relative flex gap-3 pb-5 last:pb-0">
+              <span
+                className={cn(
+                  'z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2 bg-background',
+                  on && 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/30',
+                  off && 'border-dashed border-muted-foreground/40 text-muted-foreground/60',
+                  !on && !off && 'border-border text-muted-foreground',
+                )}
+              >
+                <Icon className="size-4" />
+              </span>
+              <div className={cn('flex min-w-0 flex-1 items-start justify-between gap-2 pt-1', off && 'opacity-60')}>
+                <div className="min-w-0">
+                  <div className={cn('text-sm font-medium', off && 'line-through decoration-muted-foreground/40')}>
+                    {stage.title}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">{stage.detail}</div>
+                  {stage.meta && (
+                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      {stage.meta}
+                    </div>
+                  )}
+                </div>
+                {stage.review && (
+                  <Badge variant={on ? 'default' : 'outline'} className="shrink-0">
+                    {on ? '执行' : '跳过'}
+                  </Badge>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ol>
     </div>
   )
