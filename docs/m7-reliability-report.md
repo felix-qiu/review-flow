@@ -149,7 +149,16 @@ E2E 覆盖：项目切换（配置页跟随）、任务覆盖（经真实 CLI `s
 | 真实引擎集成测试（pin `5ba656cd…` 匹配） | **PASS** 1/1 |
 | Playwright E2E（真实引擎，独占临时目录） | **PASS** 6/6 |
 
-### 7.8 R2 剩余风险
+### 7.8 R3 独立复审闭环（fresh-context Agent，HEAD 40ff0c2）
+
+复审结论：**APPROVE**。三项均闭环，无绕过路径：
+- R3-01：reload 事务化在 protect 交互、无参路径、setProjectId 回退、并发 reload 四类场景下均无绕过（loadConfig 自身 seq 校验兜底）。
+- R3-02：binding undefined→值的首载触发为无害 no-op；无悬挂 busy；ABA 语义正确。
+- R3-03：mock 精确匹配真实端点，fetch 层零 POST 断言消除空洞通过；已实测基线回退 → FAIL。
+
+advisory 级残留（不阻塞）：放弃修改被守卫跳过时 toast 文案仍提示已重载（cosmetic）；binding 变化清空任务卡片属有意行为；CI 无法运行 E2E/集成（既有）。
+
+### 7.9 R2 剩余风险
 
 1. CI 仍无法运行 E2E/集成测试（引擎 pin 本机锁定），结果来自本地执行。
 2. ConfigState/HistoryPage 复杂度进一步上升（cc 26/35，advisory 级）：失效校验逻辑集中；建议后续抽出 `useStaleGuard` 类组合函数，本轮不做（避免无关重构）。
