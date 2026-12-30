@@ -11,8 +11,13 @@ import { formatTime } from '@/lib/labels'
 import { useConfig } from '@/hooks/use-config'
 
 export function ConfigPage() {
-  const { active, config, draft, setDraft, dirty, reload, protect } = useConfig()
-  const [diff, setDiff] = useState<{ title: string; patch: string; backup?: string } | null>(null)
+  const { active, config, draft, setDraft, dirty, reload, protect, generation } = useConfig()
+  // 预览事务快照：绑定完整上下文 {项目, revision, binding, 草稿, generation}，
+  // 确认保存前逐一校验；任一变化（切项目/重载/外部修改）都拒绝过期保存（M7-R2 修复）。
+  const [diff, setDiff] = useState<{
+    title: string; patch: string; projectId: string; revision: number
+    binding: string; generation: number; text?: string; backup?: string
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
 
@@ -37,7 +42,9 @@ export function ConfigPage() {
       setDiff({
         title: backupId ? '预览恢复' : '保存前检查差异',
         patch: result.patch,
-        backup: backupId,
+        // 快照完整事务上下文：确认保存必须与用户看到的差异属于同一事务。
+        projectId: active.id, revision: config.revision, binding: config.binding, generation,
+        ...(backupId ? { backup: backupId } : { text: draft }),
       })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
@@ -48,15 +55,28 @@ export function ConfigPage() {
 
   const confirm = async () => {
     if (!diff) return
+    // 事务校验：预览后项目、配置 revision/binding 或加载世代任一变化 —— 拒绝过期保存。
+    const stale = !active || !config
+      || diff.projectId !== active.id
+      || diff.revision !== config.revision
+      || diff.binding !== config.binding
+      || diff.generation !== generation
+    if (stale) {
+      setDiff(null)
+      toast.error('预览后项目或配置已变化，本次保存已取消，请重新预览。')
+      return
+    }
     setBusy(true)
     try {
       if (diff.backup) {
-        await configApi.restore(active.id, { revision: config.revision, binding: config.binding, backup: diff.backup })
+        await configApi.restore(active.id, { revision: diff.revision, binding: diff.binding, backup: diff.backup })
       } else {
-        await configApi.save(active.id, { revision: config.revision, binding: config.binding, text: draft })
+        await configApi.save(active.id, { revision: diff.revision, binding: diff.binding, text: diff.text ?? '' })
       }
       setDiff(null)
-      await reload()
+      // 事务化 reload：绑定本次保存事务的 {项目, generation, 草稿基线}；
+      // 响应返回前用户已切换/重载/再编辑 —— 跳过，不得静默丢弃（M7-R3 及边界修复）。
+      await reload(diff.projectId, { generation: diff.generation, expectDraft: draft })
       toast.success(diff.backup ? '已恢复配置，并备份恢复前的版本。' : '已写入实际配置文件，原版本已备份。')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
