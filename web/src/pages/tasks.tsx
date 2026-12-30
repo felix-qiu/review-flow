@@ -87,7 +87,7 @@ export function TasksPage() {
                     {stage.failure && <Badge variant="destructive">{zh(stage.failure)}</Badge>}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    项目配置 {(spec as unknown as Record<string, unknown>)?.[role] ? 'ON' : 'OFF'} · 生效 {stage.enabled ? 'ON' : 'OFF'} · 来源{' '}
+                    项目配置 {(role === 'pre' ? spec?.pre : spec?.formal) ? 'ON' : 'OFF'} · 生效 {stage.enabled ? 'ON' : 'OFF'} · 来源{' '}
                     {{ task: '任务覆盖', config: '项目配置', default: '引擎默认值' }[stage.source]} · 已使用 {stage.runs} 次
                   </div>
                 </div>

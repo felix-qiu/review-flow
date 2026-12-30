@@ -101,7 +101,7 @@ export function ConfigPage() {
             className="h-96 w-full resize-y rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => protect(() => void reload())} disabled={busy}>放弃修改</Button>
+            <Button variant="outline" onClick={() => protect(() => { toast.success('已放弃修改，已重新加载本地配置。'); void reload() })} disabled={busy}>放弃修改</Button>
             <Button onClick={() => void showDiff()} disabled={busy || !dirty}>预览并保存</Button>
           </div>
         </CardContent>

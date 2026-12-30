@@ -101,6 +101,7 @@ export function FlowPreview({ spec, example = false }: {
         {stages.map((stage, i) => {
           const on = stage.enabled === true
           const off = stage.enabled === false
+          const zeroDispatch = on && stage.title === toolNames.pre && spec.preRuns === 0
           const Icon = stage.icon
           return (
             <li key={i} className="relative flex gap-4 pb-7 last:pb-0">
@@ -128,11 +129,11 @@ export function FlowPreview({ spec, example = false }: {
                     variant="secondary"
                     className={cn(
                       'shrink-0 font-medium',
-                      on && 'bg-primary/10 text-primary',
-                      off && 'bg-muted text-muted-foreground',
+                      zeroDispatch ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                        : on ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
                     )}
                   >
-                    {on ? '执行' : '跳过'}
+                    {zeroDispatch ? '0 次可派发' : on ? '执行' : '跳过'}
                   </Badge>
                 )}
               </div>

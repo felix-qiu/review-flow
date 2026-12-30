@@ -27,7 +27,7 @@ const toolFields: Record<string, { field: string; label: string; type?: string }
 }
 
 export function ToolsPage() {
-  const { config, active, edit } = useConfig()
+  const { config, active, edit, dirty } = useConfig()
   const [detection, setDetection] = useState<Detection[] | null>(null)
   const [detecting, setDetecting] = useState(false)
   const spec = config?.formSettings ?? config?.settings
@@ -79,6 +79,11 @@ export function ToolsPage() {
 
   return (
     <div className="space-y-4">
+  {dirty && (
+    <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+      当前表单基于未保存草稿，保存前请到「配置文件」预览差异。
+    </p>
+  )}
       <div className="flex items-center gap-3">
         <Button variant="outline" onClick={() => void detect()} disabled={detecting}>
           {detecting ? '检测中…' : '检测已保存的工具配置'}

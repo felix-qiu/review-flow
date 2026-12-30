@@ -1,4 +1,5 @@
 import { ChevronsUpDown, FolderGit2, Plus } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -17,6 +18,7 @@ type ProjectSwitcherProps = {
 /** Project switcher in the sidebar header, modelled after shadcn-admin's team-switcher. */
 export function ProjectSwitcher({ projects, projectId, onSelect }: ProjectSwitcherProps) {
   const { isMobile } = useSidebar()
+  const navigate = useNavigate()
   const active = projects.find((p) => p.id === projectId)
   return (
     <SidebarMenu>
@@ -61,7 +63,7 @@ export function ProjectSwitcher({ projects, projectId, onSelect }: ProjectSwitch
               <DropdownMenuItem disabled>暂无项目</DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2">
+            <DropdownMenuItem className="gap-2" onClick={() => navigate('/projects')}>
               <Plus className="size-4" />
               <span>添加项目</span>
             </DropdownMenuItem>

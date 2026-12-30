@@ -28,17 +28,17 @@ const ConfigContext = createContext<ConfigContextValue | null>(null)
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
   const { projects: initial, projectId, select } = useProjects()
-  const [projects, setProjects] = useState<ProjectDetail[]>(initial as ProjectDetail[])
+  const [projects, setProjects] = useState<ProjectDetail[]>(initial)
   const [config, setConfig] = useState<ConfigInfo | null>(null)
   const [draft, setDraftState] = useState('')
   const [loading, setLoading] = useState(false)
   const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null)
 
   // 用 ref 读取最新 projects，避免 loadConfig 依赖 projects 导致 effect 重跑清空草稿。
-  const projectsRef = useRef(initial as ProjectDetail[])
-  projectsRef.current = initial as ProjectDetail[]
+  const projectsRef = useRef(initial)
+  projectsRef.current = initial
 
-  useEffect(() => { setProjects(initial as ProjectDetail[]) }, [initial])
+  useEffect(() => { setProjects(initial) }, [initial])
 
   const active: ProjectDetail | undefined = projects.find((p) => p.id === projectId)
   const dirty = Boolean(config && draft !== config.text)
@@ -85,9 +85,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   }, [config, draft])
 
   const reload = useCallback(async () => {
-    setProjects((await projectsApi.list()) as ProjectDetail[])
+    setProjects(await projectsApi.list())
     await loadConfig(projectId)
-    toast.success('已重新加载本地配置。')
   }, [projectId, loadConfig])
 
   const edit = useCallback(async (changes: { field: string; value: unknown }[]) => {
@@ -100,7 +99,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   }, [config, projectId, draft])
 
   const refreshProjects = useCallback(async () => {
-    setProjects((await projectsApi.list()) as ProjectDetail[])
+    setProjects(await projectsApi.list())
   }, [])
 
   return (

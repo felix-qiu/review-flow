@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Project } from '@/lib/api'
+import { api, type ProjectDetail } from '@/lib/api'
 
 export function useProjects() {
-  const [projects, setProjects] = useState<Project[]>([])
+  const [projects, setProjects] = useState<ProjectDetail[]>([])
   const [projectId, setProjectId] = useState<string>(
     () => localStorage.getItem('rf-project') ?? ''
   )
@@ -10,7 +10,7 @@ export function useProjects() {
 
   const refresh = useCallback(async () => {
     try {
-      const list = await api<Project[]>('projects')
+      const list = await api<ProjectDetail[]>('projects')
       setProjects(list)
       if (!list.some((p) => p.id === projectId)) {
         setProjectId(list[0]?.id ?? '')

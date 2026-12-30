@@ -1,15 +1,18 @@
 let token = '';
 
-async function ensureToken() {
-  if (token) return;
+async function fetchSession(): Promise<string> {
   const res = await fetch('/api/session');
   const data = await res.json();
-  token = data.token ?? '';
+  return data.token ?? '';
+}
+
+async function ensureToken() {
+  if (!token) token = await fetchSession();
 }
 
 export async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET', body?: unknown): Promise<T> {
   await ensureToken();
-  const res = await fetch('/api/' + path, {
+  const send = () => fetch('/api/' + path, {
     method,
     headers: {
       'X-ReviewFlow-Token': token,
@@ -17,7 +20,18 @@ export async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DEL
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const result = await res.json();
+  let res = await send();
+  // 服务重启会换 token；401 时重取一次再试，避免整页手动刷新。
+  if (res.status === 401) {
+    token = await fetchSession();
+    res = await send();
+  }
+  let result: unknown;
+  try {
+    result = await res.json();
+  } catch {
+    throw new Error(res.ok ? '响应不是有效的 JSON。' : `本地请求失败（HTTP ${res.status}）。`);
+  }
   if (!res.ok) throw new Error((result as { error?: string }).error ?? '本地请求失败。');
   return result as T;
 }
@@ -156,7 +170,7 @@ export interface TaskInfo {
 }
 
 export const projectsApi = {
-  list: () => api<Project[]>('projects'),
+  list: () => api<ProjectDetail[]>('projects'),
   create: (data: Record<string, string>) => api<Project>('projects', 'POST', data),
   update: (id: string, data: Record<string, string>) => api<Project>(`projects/${id}`, 'PUT', data),
   remove: (id: string) => api<void>(`projects/${id}`, 'DELETE'),

@@ -15,7 +15,7 @@ const roleMeta: Record<string, { title: string; desc: string }> = {
 }
 
 export function RolesPage() {
-  const { config, edit } = useConfig()
+  const { config, edit, dirty } = useConfig()
   const spec = config?.formSettings ?? config?.settings
 
   if (!spec) {
@@ -50,6 +50,11 @@ export function RolesPage() {
 
   return (
     <div className="space-y-4">
+  {dirty && (
+    <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+      当前表单基于未保存草稿，保存前请到「配置文件」预览差异。
+    </p>
+  )}
       <Card>
         <CardHeader className="py-4"><CardTitle className="text-base">流程参与者</CardTitle></CardHeader>
         <CardContent className="space-y-3">
@@ -71,8 +76,8 @@ export function RolesPage() {
               <CardTitle className="text-base">{roleMeta[role].title}</CardTitle>
               <p className="text-xs text-muted-foreground">{roleMeta[role].desc}</p>
             </div>
-            <Select value="" onValueChange={(tool) => tool && void mutate(role, [...list, tool])}>
-              <SelectTrigger className="w-40"><SelectValue placeholder="添加候选工具" /></SelectTrigger>
+            <Select value="" onValueChange={(tool) => tool && void mutate(role, [...list, tool])} disabled={list.length >= 3}>
+              <SelectTrigger className="w-40" aria-label="添加候选工具"><SelectValue placeholder="添加候选工具" /></SelectTrigger>
               <SelectContent>
                 {(['codex', 'pi', 'agv'] as const).filter((tool) => !list.includes(tool)).map((tool) => (
                   <SelectItem key={tool} value={tool}>{toolNames[tool]}</SelectItem>

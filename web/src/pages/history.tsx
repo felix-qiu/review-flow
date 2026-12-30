@@ -278,12 +278,14 @@ export function HistoryPage() {
     setLoading(true)
     try {
       setTasks(await historyApi.list(projectId))
+      // 已选中详情时同步重载，对齐旧版 refreshHistory。
+      if (detail) setDetail(await historyApi.detail(projectId, detail.id))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, detail])
 
   useEffect(() => {
     setDetail(null)
