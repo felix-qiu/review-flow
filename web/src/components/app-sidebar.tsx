@@ -5,6 +5,8 @@ import {
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
+import { ProjectSwitcher } from '@/components/project-switcher'
+import type { Project } from '@/lib/api'
 
 export const navMain = [
   { title: '概览', url: '/', icon: LayoutGrid },
@@ -21,7 +23,15 @@ export const navAdmin = [
   { title: '系统设置', url: '/settings', icon: Settings },
 ]
 
-export function AppSidebar({ theme, onToggleTheme }: { theme: string; onToggleTheme: () => void }) {
+type AppSidebarProps = {
+  theme: string
+  onToggleTheme: () => void
+  projects: Project[]
+  projectId: string
+  onSelectProject: (id: string) => void
+}
+
+export function AppSidebar({ theme, onToggleTheme, projects, projectId, onSelectProject }: AppSidebarProps) {
   const location = useLocation()
   const item = (entry: (typeof navMain)[number]) => (
     <SidebarMenuItem key={entry.url}>
@@ -36,16 +46,7 @@ export function AppSidebar({ theme, onToggleTheme }: { theme: string; onToggleTh
   return (
     <Sidebar>
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <a href="#/">
-                <img src="/mark.svg" alt="" className="size-6" />
-                <span className="text-base font-semibold">ReviewFlow</span>
-              </a>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <ProjectSwitcher projects={projects} projectId={projectId} onSelect={onSelectProject} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>

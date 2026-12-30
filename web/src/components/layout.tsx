@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
-import { Separator } from '@/components/ui/separator'
+import { ChevronRight } from 'lucide-react'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
+  Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 import { AppSidebar } from '@/components/app-sidebar'
+import { Header } from '@/components/header'
 import { useProjects } from '@/hooks/use-projects'
 
 export function ThemeToggleSync({ theme }: { theme: string }) {
@@ -12,22 +13,6 @@ export function ThemeToggleSync({ theme }: { theme: string }) {
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
   return null
-}
-
-export function PageHeader({
-  title, description, children,
-}: { title: string; description?: string; children?: React.ReactNode }) {
-  return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-2 h-4" />
-      <div className="min-w-0">
-        <h1 className="truncate text-sm font-semibold">{title}</h1>
-        {description && <p className="truncate text-xs text-muted-foreground">{description}</p>}
-      </div>
-      <div className="ml-auto flex items-center gap-2">{children}</div>
-    </header>
-  )
 }
 
 export function Layout({ page, children }: { page: { title: string; description: string }; children: React.ReactNode }) {
@@ -41,21 +26,35 @@ export function Layout({ page, children }: { page: { title: string; description:
   return (
     <SidebarProvider>
       <ThemeToggleSync theme={theme} />
-      <AppSidebar theme={theme} onToggleTheme={toggleTheme} />
+      <AppSidebar
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        projects={projects}
+        projectId={projectId}
+        onSelectProject={select}
+      />
       <main className="flex min-h-svh flex-1 flex-col">
-        <PageHeader title={page.title} description={page.description}>
-          <Select value={projectId} onValueChange={select}>
-            <SelectTrigger className="w-56" aria-label="当前项目">
-              <SelectValue placeholder="选择项目" />
-            </SelectTrigger>
-            <SelectContent>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PageHeader>
-        <div className="flex-1 p-4 md:p-6">{children}</div>
+        <Header fixed>
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>工作台</BreadcrumbItem>
+              <BreadcrumbSeparator><ChevronRight className="size-3.5" /></BreadcrumbSeparator>
+              <BreadcrumbItem>
+                <BreadcrumbPage>{page.title}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="hidden text-xs text-muted-foreground md:inline">{page.description}</span>
+          </div>
+        </Header>
+        <div className="flex-1 space-y-4 p-4 md:p-6">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+            <p className="text-sm text-muted-foreground">{page.description}</p>
+          </div>
+          {children}
+        </div>
       </main>
     </SidebarProvider>
   )

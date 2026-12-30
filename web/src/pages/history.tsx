@@ -17,7 +17,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { historyApi, type Finding, type TaskDetail, type TaskRow } from '@/lib/api'
 import { formatTime, statusTone, zh } from '@/lib/labels'
 import { useProjects } from '@/hooks/use-projects'
-import { PageHeader } from '@/components/layout'
 
 const severityFilters = ['P0', 'P1', 'P2', 'P3'] as const
 const stateFilters = ['candidate', 'confirmed', 'false_positive', 'fixed', 'verified', 'unresolved'] as const
@@ -228,11 +227,12 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="审核记录" description="按项目查看审核执行、Finding 和异常记录。">
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">按项目查看审核执行、Finding 和异常记录。</span>
         <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
           <RefreshCw /> 重新加载
         </Button>
-      </PageHeader>
+      </div>
 
       <Card>
         <CardHeader className="py-3"><CardTitle className="text-base">项目任务</CardTitle></CardHeader>
